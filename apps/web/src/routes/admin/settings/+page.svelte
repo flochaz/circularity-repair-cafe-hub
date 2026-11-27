@@ -3,8 +3,16 @@
   import { api } from '$lib/api';
   import { auth } from '$lib/stores/auth';
   import { loadCafe, cafe as publicCafe } from '$lib/stores/cafe';
-  import { DEFAULT_QWA_EVENTS, FONT_OPTIONS, QWA_EVENTS, activeAnalytics, type AnalyticsProvider } from '@circularity/shared';
-  import { Trash2, Plus, Download, Upload, AlertTriangle, Check, Copy, ExternalLink, RefreshCw, Users } from 'lucide-svelte';
+  import {
+    DEFAULT_AUTOMATION_SETTINGS,
+    DEFAULT_QWA_EVENTS,
+    FONT_OPTIONS,
+    QWA_EVENTS,
+    activeAnalytics,
+    type AnalyticsProvider,
+    type AutomationSettings,
+  } from '@circularity/shared';
+  import { Trash2, Plus, Download, Upload, AlertTriangle, Check, Copy, ExternalLink, RefreshCw, Users, Mail, Send, Loader2 } from 'lucide-svelte';
   import ImageDropzone from '$lib/components/ImageDropzone.svelte';
   import GalleryManager from '$lib/components/GalleryManager.svelte';
   import type { ManagedPhoto } from '$lib/gallery';
@@ -16,7 +24,19 @@
 
   let cafe: any = null;
   let busy = false;
-  type Tab = 'profile' | 'home' | 'linux' | 'gallery' | 'local' | 'preferences' | 'seo' | 'gdpr' | 'telemetry' | 'backup' | 'about';
+  type Tab =
+    | 'profile'
+    | 'home'
+    | 'linux'
+    | 'gallery'
+    | 'local'
+    | 'preferences'
+    | 'automations'
+    | 'seo'
+    | 'gdpr'
+    | 'telemetry'
+    | 'backup'
+    | 'about';
   let tab: Tab = 'profile';
 
   // ── The volunteer station link ───────────────────────────────────────
@@ -350,6 +370,161 @@
     } finally { busy = false; }
   }
 
+  // ── Automations ──────────────────────────────────────────────────────
+  type CakemailSenderOption = { id: string; name: string; email: string; confirmed: boolean };
+  type AutomationStatus = {
+    cakemailToken: boolean;
+    tokenSource: 'settings' | 'env' | 'none';
+    tokenUnreadable: boolean;
+    newsletterListId: number | null;
+    listIdSource: 'settings' | 'env' | 'none';
+    accountId: number | null;
+    accountIdSource: 'settings' | 'env' | 'none';
+    emailReady: boolean;
+    publicUrl: string;
+    activeVolunteers: number;
+    repairers: number;
+  };
+
+  let automation: AutomationSettings = { ...DEFAULT_AUTOMATION_SETTINGS };
+  let automationStatus: AutomationStatus | null = null;
+  let automationLoaded = false;
+  let automationBusy = false;
+  let automationSaved = '';
+  let automationError = '';
+  let senders: CakemailSenderOption[] = [];
+  let sendersBusy = false;
+  let cakemailToken = '';
+  let cakemailListId: number | null = null;
+  let cakemailAccountId: number | null = null;
+  let cakemailBusy = false;
+  let cakemailSaved = '';
+
+  async function loadAutomations(): Promise<void> {
+    try {
+      const res = await api<{ settings: AutomationSettings; status: AutomationStatus }>('/api/admin/settings/automations');
+      automation = { ...DEFAULT_AUTOMATION_SETTINGS, ...res.settings };
+      automationStatus = res.status;
+      cakemailListId = res.status.newsletterListId;
+      cakemailAccountId = res.status.accountId;
+      automationError = '';
+      automationLoaded = true;
+    } catch (err: any) {
+      // Leave it false so switching back to this tab tries again.
+      automationLoaded = false;
+      automationError = err?.message ?? 'Could not load the automation settings';
+    }
+  }
+
+  async function saveAutomations(): Promise<boolean> {
+    automationBusy = true;
+    automationSaved = '';
+    automationError = '';
+    try {
+      const res = await api<{ settings: AutomationSettings }>('/api/admin/settings/automations', {
+        method: 'PATCH',
+        json: automation,
+      });
+      automation = { ...DEFAULT_AUTOMATION_SETTINGS, ...res.settings };
+      await loadAutomations();
+      automationSaved = 'Saved.';
+      return true;
+    } catch (err: any) {
+      automationError = err?.message ?? 'Could not save the automation settings';
+      return false;
+    } finally {
+      automationBusy = false;
+    }
+  }
+
+  async function loadSenders(): Promise<void> {
+    sendersBusy = true;
+    automationError = '';
+    try {
+      const res = await api<{ senders: CakemailSenderOption[] }>('/api/admin/settings/automations/senders');
+      senders = res.senders;
+      if (senders.length === 0) automationError = 'Cakemail returned no senders for this account.';
+    } catch (err: any) {
+      automationError = err?.message ?? 'Could not load the Cakemail senders';
+    } finally {
+      sendersBusy = false;
+    }
+  }
+
+  function sourceLabel(source: 'settings' | 'env' | 'none'): string {
+    if (source === 'settings') return 'Saved in the hub';
+    if (source === 'env') return 'From Cloudflare';
+    return 'Not set';
+  }
+
+  async function saveCakemailConnection(): Promise<boolean> {
+    cakemailBusy = true;
+    cakemailSaved = '';
+    automationError = '';
+    try {
+      const res = await api<{ status: AutomationStatus }>('/api/admin/settings/automations/cakemail', {
+        method: 'PATCH',
+        json: {
+          token: cakemailToken.trim() || undefined,
+          listId: cakemailListId,
+          accountId: cakemailAccountId,
+        },
+      });
+      automationStatus = { ...(automationStatus as AutomationStatus), ...res.status };
+      cakemailToken = '';
+      cakemailSaved = 'Cakemail connection saved.';
+      await loadAutomations();
+      return true;
+    } catch (err: any) {
+      automationError = err?.message ?? 'Could not save the Cakemail connection';
+      return false;
+    } finally {
+      cakemailBusy = false;
+    }
+  }
+
+  async function clearCakemailToken(): Promise<void> {
+    if (!confirm('Remove the saved Cakemail token? Cloudflare variables will be used again if they are set.')) return;
+    cakemailBusy = true;
+    cakemailSaved = '';
+    automationError = '';
+    try {
+      const res = await api<{ status: AutomationStatus }>('/api/admin/settings/automations/cakemail', {
+        method: 'PATCH',
+        json: { token: null },
+      });
+      automationStatus = { ...(automationStatus as AutomationStatus), ...res.status };
+      cakemailSaved = 'Saved token removed.';
+      await loadAutomations();
+    } catch (err: any) {
+      automationError = err?.message ?? 'Could not remove the saved token';
+    } finally {
+      cakemailBusy = false;
+    }
+  }
+
+  async function sendTestEmail(): Promise<void> {
+    const saved = await saveAutomations();
+    if (!saved) return;
+    const connection = await saveCakemailConnection();
+    if (!connection) return;
+    automationBusy = true;
+    try {
+      const res = await api<{ sent: boolean; error: string | null }>('/api/admin/settings/automations/test', {
+        method: 'POST',
+        json: {},
+      });
+      if (res.sent) automationSaved = `Test email sent to ${$auth?.user.email ?? 'you'}.`;
+      else automationError = res.error ?? 'Could not send the test email';
+    } catch (err: any) {
+      automationError = err?.message ?? 'Could not send the test email';
+    } finally {
+      automationBusy = false;
+    }
+  }
+
+  $: if (tab === 'automations' && !automationLoaded) void loadAutomations();
+
   // ── The volunteer station link ───────────────────────────────────────
   async function loadStation() {
     try {
@@ -534,7 +709,7 @@
 <h1 class="text-2xl font-bold">Settings</h1>
 
 <div class="mt-3 flex gap-2 flex-wrap">
-  {#each [['profile','Cafe profile'],['home','Home page'],['linux','Linux Repair Cafe'],['gallery','Gallery'],['local','Local cafes'],['preferences','Check-in & preferences'],['seo','SEO & analytics'],['gdpr','GDPR'],['telemetry','Sharing our numbers'], ...(isSuperAdmin ? [['backup','Backup & restore']] : []),['about','About']] as [key, label]}
+  {#each [['profile','Cafe profile'],['home','Home page'],['linux','Linux Repair Cafe'],['gallery','Gallery'],['local','Local cafes'],['preferences','Check-in & preferences'],['automations','Automations'],['seo','SEO & analytics'],['gdpr','GDPR'],['telemetry','Sharing our numbers'], ...(isSuperAdmin ? [['backup','Backup & restore']] : []),['about','About']] as [key, label]}
     <button class="btn-{tab === key ? 'primary' : 'secondary'} btn-sm" on:click={() => (tab = key as Tab)}>{label}</button>
   {/each}
   <a href="/admin/settings/users" class="btn-secondary btn-sm">Users…</a>
@@ -1309,6 +1484,194 @@
       </section>
 
       <div class="flex justify-end"><button class="btn-primary" on:click={savePrefs} disabled={busy}>Save preferences</button></div>
+    </div>
+  {/if}
+
+  {#if tab === 'automations'}
+    <div class="card p-6 mt-4 max-w-3xl space-y-6">
+      <div>
+        <h2 class="text-lg font-semibold flex items-center gap-2"><Mail size={20} /> Automations</h2>
+        <p class="mt-1 text-sm text-slate-600">
+          Things the hub can do by itself. Emails go through Cakemail, the service behind Yapla Newsletters.
+        </p>
+      </div>
+
+      {#if automationError}<p class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{automationError}</p>{/if}
+      {#if automationSaved}<p class="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{automationSaved}</p>{/if}
+
+      <section class="rounded-lg bg-slate-50 p-4 text-sm space-y-3">
+        <h3 class="font-semibold text-slate-800">Cakemail connection</h3>
+        {#if automationStatus}
+          <div class="grid sm:grid-cols-2 gap-3">
+            <div class="sm:col-span-2">
+              <label class="label" for="cakemail-token">Cakemail token</label>
+              <input
+                id="cakemail-token"
+                class="input"
+                type="password"
+                autocomplete="off"
+                placeholder={automationStatus.cakemailToken ? 'Leave blank to keep the current token' : 'Paste a Cakemail token'}
+                bind:value={cakemailToken}
+              />
+              <p class="mt-1 text-xs text-slate-500">
+                Stored encrypted in the hub, never shown again, and not included in backups. It needs the
+                <code class="rounded bg-white px-1">contacts:import</code>,
+                <code class="rounded bg-white px-1">contacts:read</code>,
+                <code class="rounded bg-white px-1">campaigns:read</code>,
+                <code class="rounded bg-white px-1">reports:read</code>,
+                <code class="rounded bg-white px-1">emailapi:send</code> and
+                <code class="rounded bg-white px-1">senders:read</code> scopes.
+              </p>
+              {#if automationStatus.tokenUnreadable}
+                <p class="mt-1 text-xs text-rose-700">The saved token cannot be read. Enter it again.</p>
+              {/if}
+            </div>
+            <div>
+              <label class="label" for="cakemail-list">Newsletter list id</label>
+              <input id="cakemail-list" class="input" type="number" min="1" placeholder="9524050" bind:value={cakemailListId} />
+            </div>
+            <div>
+              <label class="label" for="cakemail-account">Account id <span class="font-normal text-slate-500">(optional)</span></label>
+              <input id="cakemail-account" class="input" type="number" min="1" placeholder="Only if you have several" bind:value={cakemailAccountId} />
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button class="btn-primary btn-sm" type="button" on:click={saveCakemailConnection} disabled={cakemailBusy}>
+              {#if cakemailBusy}<Loader2 class="animate-spin" size={14} />{/if}
+              Save connection
+            </button>
+            {#if automationStatus.tokenSource === 'settings'}
+              <button class="btn-ghost btn-sm text-rose-700" type="button" on:click={clearCakemailToken} disabled={cakemailBusy}>
+                Remove saved token
+              </button>
+            {/if}
+            {#if cakemailSaved}<span class="text-xs text-emerald-700">{cakemailSaved}</span>{/if}
+          </div>
+          <dl class="grid gap-x-4 gap-y-1 text-xs text-slate-500 sm:grid-cols-[auto_1fr]">
+            <dt>Token</dt><dd>{sourceLabel(automationStatus.tokenSource)}</dd>
+            <dt>List</dt><dd>{automationStatus.newsletterListId ?? 'Not set'} ({sourceLabel(automationStatus.listIdSource)})</dd>
+            <dt>Public URL</dt><dd>{automationStatus.publicUrl || 'Not set. Invitations need it.'}</dd>
+            <dt>Volunteers</dt><dd>{automationStatus.activeVolunteers} active, {automationStatus.repairers} repairers</dd>
+            <dt>Invitations</dt><dd>{#if automationStatus.emailReady}<span class="text-emerald-700">Ready to send</span>{:else}Choose a sender below{/if}</dd>
+          </dl>
+        {:else}
+          <p class="text-slate-500">Loading…</p>
+        {/if}
+      </section>
+
+      <section class="pt-4 border-t border-slate-200 space-y-2">
+        <h3 class="text-lg font-semibold">Newsletter when a session ends</h3>
+        <label class="flex items-start gap-3">
+          <input type="checkbox" class="mt-1" bind:checked={automation.newsletterOnEnd} />
+          <span>Send the session's newsletter opt-ins to Yapla when the session ends</span>
+        </label>
+        <p class="text-sm text-slate-600">
+          Only people who ticked the newsletter box are sent. The <a class="underline" href="/admin/newsletter">Newsletter page</a>
+          still has a <strong>Push to Yapla</strong> button for catching up.
+        </p>
+        {#if automationStatus && (!automationStatus.cakemailToken || !automationStatus.newsletterListId)}
+          <p class="text-sm text-amber-800">This stays off until the Cakemail token and list id are set above.</p>
+        {/if}
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="label" for="newsletter-plan-limit">Plan contact limit</label>
+            <input id="newsletter-plan-limit" class="input" type="number" min="1" bind:value={automation.newsletterPlanLimit} />
+          </div>
+          <div>
+            <label class="label" for="newsletter-reserve">Keep room for new subscribers</label>
+            <input id="newsletter-reserve" class="input" type="number" min="0" bind:value={automation.newsletterReserve} />
+          </div>
+        </div>
+        <p class="text-xs text-slate-500">
+          The list-health tool on the Newsletter page uses these numbers to work out how many places are left.
+        </p>
+      </section>
+
+      <section class="pt-4 border-t border-slate-200 space-y-3">
+        <h3 class="text-lg font-semibold">Invite volunteers when a session is created</h3>
+        <label class="flex items-start gap-3">
+          <input type="checkbox" class="mt-1" bind:checked={automation.inviteOnCreate} />
+          <span>Email active volunteers when a one-off session is created</span>
+        </label>
+        <p class="text-sm text-slate-600">
+          The email links to the session's volunteer sign-up board. Sending opens the board and adds the usual
+          roles, so the link works straight away. Recurring sessions do not send this automatically; use
+          <strong>Invite volunteers</strong> on the session page.
+        </p>
+
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div>
+            <label class="label" for="automation-audience">Who receives it</label>
+            <select id="automation-audience" class="input" bind:value={automation.inviteAudience}>
+              <option value="all_active">All active volunteers ({automationStatus?.activeVolunteers ?? '-'})</option>
+              <option value="repairers">Repairers only ({automationStatus?.repairers ?? '-'})</option>
+            </select>
+          </div>
+          <div>
+            <label class="label" for="automation-sender">Sender</label>
+            {#if senders.length > 0}
+              <select
+                id="automation-sender"
+                class="input"
+                value={automation.inviteSenderId ?? ''}
+                on:change={(e) => (automation.inviteSenderId = e.currentTarget.value || null)}
+              >
+                <option value="">Choose a sender</option>
+                {#if automation.inviteSenderId && !senders.some((sender) => sender.id === automation.inviteSenderId)}
+                  <option value={automation.inviteSenderId}>Current sender ({automation.inviteSenderId})</option>
+                {/if}
+                {#each senders as sender}
+                  <option value={sender.id}>
+                    {sender.name} &lt;{sender.email}&gt;{sender.confirmed ? '' : ' (not confirmed)'}
+                  </option>
+                {/each}
+              </select>
+            {:else}
+              <input id="automation-sender" class="input" placeholder="Cakemail sender id" bind:value={automation.inviteSenderId} />
+            {/if}
+            <button class="btn-ghost btn-sm mt-2" type="button" on:click={loadSenders} disabled={sendersBusy || !automationStatus?.cakemailToken}>
+              {#if sendersBusy}<Loader2 class="animate-spin" size={14} />{:else}<RefreshCw size={14} />{/if}
+              Load senders from Cakemail
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label class="label" for="automation-reply">Reply-to <span class="font-normal text-slate-500">(optional)</span></label>
+          <input id="automation-reply" class="input" type="email" placeholder="volunteers@example.org" bind:value={automation.inviteReplyTo} />
+        </div>
+        <div>
+          <label class="label" for="automation-subject">Subject</label>
+          <input id="automation-subject" class="input" bind:value={automation.inviteSubject} />
+        </div>
+        <div>
+          <label class="label" for="automation-body">Message</label>
+          <textarea id="automation-body" class="input font-mono text-sm" rows="12" bind:value={automation.inviteBody}></textarea>
+        </div>
+        <p class="text-xs text-slate-500">
+          Placeholders: <code class="rounded bg-slate-100 px-1">{'{event}'}</code>,
+          <code class="rounded bg-slate-100 px-1">{'{date}'}</code>,
+          <code class="rounded bg-slate-100 px-1">{'{start}'}</code>,
+          <code class="rounded bg-slate-100 px-1">{'{end}'}</code>,
+          <code class="rounded bg-slate-100 px-1">{'{venue}'}</code>,
+          <code class="rounded bg-slate-100 px-1">{'{cafe}'}</code>,
+          <code class="rounded bg-slate-100 px-1">{'{volunteer}'}</code> and
+          <code class="rounded bg-slate-100 px-1">{'{link}'}</code>.
+          Keep <code class="rounded bg-slate-100 px-1">{'{link}'}</code> in the message, or volunteers cannot sign up.
+        </p>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button class="btn-secondary" type="button" on:click={sendTestEmail} disabled={automationBusy || !automation.inviteSenderId}>
+            {#if automationBusy}<Loader2 class="animate-spin" size={16} />{:else}<Send size={16} />{/if}
+            Send test to me
+          </button>
+          <span class="text-xs text-slate-500">This saves these settings first.</span>
+        </div>
+      </section>
+
+      <div class="flex justify-end">
+        <button class="btn-primary" on:click={saveAutomations} disabled={automationBusy}>Save automations</button>
+      </div>
     </div>
   {/if}
 

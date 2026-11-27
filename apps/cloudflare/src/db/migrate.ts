@@ -41,6 +41,7 @@ import m0015Donation from './migrations/0015_donation_amount.js';
 import m0016Address from './migrations/0016_customer_address.js';
 import m0017Donation from './migrations/0017_ask_donation.js';
 import m0018SecondRepairer from './migrations/0018_second_repairer.js';
+import m0019Automations from './migrations/0019_automations.js';
 
 const MIGRATIONS: Array<{ id: string; sql: string }> = [
   { id: '0001_init', sql: m0001 },
@@ -65,6 +66,7 @@ const MIGRATIONS: Array<{ id: string; sql: string }> = [
   { id: '0016_customer_address', sql: m0016Address },
   { id: '0017_ask_donation', sql: m0017Donation },
   { id: '0018_second_repairer', sql: m0018SecondRepairer },
+  { id: '0019_automations', sql: m0019Automations },
 ];
 
 /** Split a migration into statements. Our SQL never puts ";" inside a string. */

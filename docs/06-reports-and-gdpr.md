@@ -110,15 +110,24 @@ And six charts:
 
 ## GDPR — keeping customer data tidy
 
-The hub stores **two pieces of personal data** about customers:
+The hub stores **these pieces of personal data** about customers:
 
-- **Name** — they have to give one to check in.
-- **Contact** — phone or email, only collected if you've turned on the
+- **Name**: they have to give one to check in.
+- **Contact**: phone or email, only collected if you've turned on the
   **Show optional contact field** preference (Settings → Check-in &
   preferences).
+- **Address**: postcode and city, only if you collect them.
+- **Newsletter email**: only when the visitor ticks the separate newsletter
+  box. This is never the same consent as storing the repair.
 
-That's it. No address, no bank, no demographics. GDPR consent is captured
-at check-in time as a tickbox; the consent flag is stored on the job.
+That's it. No bank details, no demographics. GDPR consent is captured at
+check-in time as a tickbox; the consent flag is stored on the job.
+
+The newsletter consent is separate, is never pre-ticked, and is stored with
+the date it was given. The hub only sends that address to Yapla. If you use
+the push or the CSV, the address is copied to Yapla, and the hub's retention
+purge does not remove it from Yapla. Manage unsubscribes and retention in
+Yapla as well.
 
 ### Retention period
 

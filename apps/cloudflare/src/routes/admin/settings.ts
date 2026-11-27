@@ -1,11 +1,22 @@
 import type { App } from '../../lib/router.js';
 import { db } from '../../db/index.js';
-import { cafeGallery, cafes } from '../../db/schema.js';
-import { ANALYTICS_PROVIDERS, activeAnalytics, cafeSettingsSchema, cleanQwaEvents, cleanSiteDomain } from '@circularity/shared';
+import { cafeGallery, cafes, users } from '../../db/schema.js';
+import {
+  ANALYTICS_PROVIDERS,
+  activeAnalytics,
+  automationSettingsSchema,
+  cafeSettingsSchema,
+  cleanQwaEvents,
+  cleanSiteDomain,
+  readAutomationSettings,
+} from '@circularity/shared';
 import { asc, eq } from 'drizzle-orm';
 import { audit } from '../../utils/audit.js';
 import { saveValidatedImage, deleteImage } from '../../services/imageUpload.js';
 import { findOurs, getNetwork, resolveSlugs, searchNetwork, slugFromLink } from '../../services/repairCafeNetwork.js';
+import { CakemailError, listCakemailSenders } from '../../services/cakemail.js';
+import { readCakemailSettings, saveCakemailSettings } from '../../services/cakemailSettings.js';
+import { InviteError, sendVolunteerInviteTest } from '../../services/invites.js';
 
 /** The most neighbouring cafes a cafe may put on its home page. */
 const MAX_LOCAL_CAFES = 10;
@@ -103,6 +114,169 @@ export async function adminSettingsRoutes(app: App): Promise<void> {
       metadata: { patTesting: updated?.patTestingEnabled ?? null, preRegistration: updated?.preRegistrationEnabled ?? null },
     });
     return updated;
+  });
+
+  // ─────────────────────────── Automations ───────────────────────────
+  // The settings for emails and newsletters the hub sends by itself. Normal
+  // choices live on the cafe row. The Cakemail token is write-only and lives
+  // in hub_meta, encrypted, so a settings read never returns it and a backup
+  // does not carry it.
+  app.get('/api/admin/settings/automations', async (request, reply) => {
+    const [cafe] = await db.select().from(cafes).limit(1);
+    if (!cafe) {
+      reply.code(404).send({ error: 'Cafe not initialized', code: 'cafe/missing' });
+      return;
+    }
+    const settings = readAutomationSettings(cafe.automations);
+    const cakemail = await readCakemailSettings();
+    const people = await db
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.isActive, true));
+    return {
+      settings,
+      status: {
+        cakemailToken: Boolean(cakemail.token),
+        tokenSource: cakemail.tokenSource,
+        tokenUnreadable: cakemail.tokenUnreadable,
+        newsletterListId: cakemail.listId,
+        listIdSource: cakemail.listIdSource,
+        accountId: cakemail.accountId,
+        accountIdSource: cakemail.accountIdSource,
+        emailReady: Boolean(cakemail.token && settings.inviteSenderId),
+        publicUrl: cafe.publicUrl,
+        activeVolunteers: people.length,
+        repairers: people.filter((person) => person.role === 'repairer').length,
+      },
+    };
+  });
+
+  /**
+   * Save the Cakemail connection. The token is write-only: it is accepted here
+   * and never returned by the read route. An empty token clears the saved one,
+   * and the Worker variable is used again if it is set.
+   */
+  app.patch('/api/admin/settings/automations/cakemail', async (request, reply) => {
+    const me = request.auth!;
+    const body = (request.body ?? {}) as { token?: unknown; listId?: unknown; accountId?: unknown };
+    if (body.token !== undefined && body.token !== null && typeof body.token !== 'string') {
+      reply.code(400).send({ error: 'The token must be text', code: 'validation/failed' });
+      return;
+    }
+    const token = typeof body.token === 'string' ? body.token.trim() : body.token === null ? null : undefined;
+    if (token && (token.length < 8 || token.length > 1000)) {
+      reply.code(400).send({ error: 'That does not look like a Cakemail token', code: 'validation/failed' });
+      return;
+    }
+    let listId: number | null | undefined;
+    if (body.listId !== undefined) {
+      if (body.listId === null || body.listId === '') {
+        listId = null;
+      } else {
+        const n = typeof body.listId === 'number' ? body.listId : Number(body.listId);
+        if (!Number.isSafeInteger(n) || n <= 0) {
+          reply.code(400).send({ error: 'The list id must be a whole number above zero', code: 'validation/failed' });
+          return;
+        }
+        listId = n;
+      }
+    }
+    let accountId: number | null | undefined;
+    if (body.accountId !== undefined) {
+      if (body.accountId === null || body.accountId === '') {
+        accountId = null;
+      } else {
+        const n = typeof body.accountId === 'number' ? body.accountId : Number(body.accountId);
+        if (!Number.isSafeInteger(n) || n <= 0) {
+          reply.code(400).send({ error: 'The account id must be a whole number above zero', code: 'validation/failed' });
+          return;
+        }
+        accountId = n;
+      }
+    }
+
+    await saveCakemailSettings({ token, listId, accountId });
+    const now = await readCakemailSettings();
+    await audit({
+      request,
+      actorId: me.sub,
+      actorType: me.role,
+      action: 'cafe.cakemail_updated',
+      entityType: 'cafe',
+      metadata: {
+        tokenChanged: token !== undefined,
+        tokenSource: now.tokenSource,
+        listId: now.listId,
+        accountId: now.accountId,
+      },
+    });
+    return {
+      status: {
+        cakemailToken: Boolean(now.token),
+        tokenSource: now.tokenSource,
+        tokenUnreadable: now.tokenUnreadable,
+        newsletterListId: now.listId,
+        listIdSource: now.listIdSource,
+        accountId: now.accountId,
+        accountIdSource: now.accountIdSource,
+      },
+    };
+  });
+
+  app.patch('/api/admin/settings/automations', async (request, reply) => {
+    const me = request.auth!;
+    const parsed = automationSettingsSchema.safeParse(request.body);
+    if (!parsed.success) {
+      reply.code(400).send({ error: 'Validation failed', code: 'validation/failed', details: parsed.error.flatten() });
+      return;
+    }
+    const [cafe] = await db.select().from(cafes).limit(1);
+    if (!cafe) {
+      reply.code(404).send({ error: 'Cafe not initialized', code: 'cafe/missing' });
+      return;
+    }
+    const [updated] = await db
+      .update(cafes)
+      .set({ automations: parsed.data, updatedAt: new Date() })
+      .where(eq(cafes.id, cafe.id))
+      .returning();
+    await audit({
+      request,
+      actorId: me.sub,
+      actorType: me.role,
+      action: 'cafe.automations_updated',
+      entityType: 'cafe',
+      entityId: cafe.id,
+      metadata: {
+        inviteOnCreate: parsed.data.inviteOnCreate,
+        inviteAudience: parsed.data.inviteAudience,
+        newsletterOnEnd: parsed.data.newsletterOnEnd,
+      },
+    });
+    return { settings: readAutomationSettings(updated?.automations) };
+  });
+
+  app.get('/api/admin/settings/automations/senders', async (request, reply) => {
+    try {
+      return { senders: await listCakemailSenders() };
+    } catch (err) {
+      const message = err instanceof CakemailError ? err.message : 'Could not reach Cakemail';
+      reply.code(502).send({ error: message, code: 'automations/senders_failed' });
+    }
+  });
+
+  app.post('/api/admin/settings/automations/test', async (request, reply) => {
+    const me = request.auth!;
+    try {
+      return await sendVolunteerInviteTest(me.email, me.displayName);
+    } catch (err) {
+      if (err instanceof InviteError) {
+        reply.code(400).send({ error: err.message, code: err.code });
+        return;
+      }
+      const message = err instanceof CakemailError ? err.message : 'Could not send the test email';
+      reply.code(502).send({ error: message, code: 'automations/test_failed' });
+    }
   });
 
   // ─────────────────── Editable home-page content ───────────────────

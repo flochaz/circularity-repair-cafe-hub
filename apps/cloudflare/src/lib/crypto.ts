@@ -71,6 +71,48 @@ export async function sha256Hex(data: string | Uint8Array): Promise<string> {
   return toHex(await crypto.subtle.digest('SHA-256', (typeof data === 'string' ? encoder.encode(data) : data) as BufferSource));
 }
 
+// ── Small secrets kept in the database ───────────────────────────────────────
+// Some settings hold a credential, such as a Cakemail token. They live in
+// hub_meta, which a backup does not carry. They are also encrypted with a key
+// derived from the hub's signing secret, so they are not readable as plain
+// text in a database dump. If the signing secret is the auto-made one in
+// hub_meta, a dump still contains both parts; setting SECRET_KEY on the Worker
+// makes the encryption meaningful.
+
+async function secretKey(secret: string): Promise<CryptoKey> {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(`hub-secret:${secret}`));
+  return crypto.subtle.importKey('raw', digest, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+/** Encrypt a small string for storage. The result starts with `v1.`. */
+export async function encryptSecret(plain: string, secret: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await secretKey(secret), encoder.encode(plain));
+  return `v1.${toBase64Url(iv)}.${toBase64Url(new Uint8Array(encrypted))}`;
+}
+
+/**
+ * Decrypt a stored secret. A value without the `v1.` prefix is returned as it
+ * is, so a token written by an older build or by hand still works. Returns
+ * null when an encrypted value cannot be read, for example after the signing
+ * key changed.
+ */
+export async function decryptSecret(value: string, secret: string): Promise<string | null> {
+  if (!value.startsWith('v1.')) return value;
+  const parts = value.split('.');
+  if (parts.length !== 3) return null;
+  try {
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: fromBase64Url(parts[1]!) as BufferSource },
+      await secretKey(secret),
+      fromBase64Url(parts[2]!) as BufferSource,
+    );
+    return new TextDecoder().decode(plain);
+  } catch {
+    return null;
+  }
+}
+
 // ── Passwords (utils/password.ts) ────────────────────────────────────────────
 
 const PBKDF2_ROUNDS = 100_000;

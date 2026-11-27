@@ -6,6 +6,7 @@ import { rotaRoleSchema, rotaRoleUpdateSchema, rotaSignupSchema } from '@circula
 import { randomToken } from '../utils/tokens.js';
 import { audit } from '../utils/audit.js';
 import { qrPng } from '../services/qrcode.js';
+import { DEFAULT_ROLES } from '../services/rota.js';
 
 // =============================================================================
 //  The volunteer sign-up board
@@ -19,17 +20,6 @@ import { qrPng } from '../services/qrcode.js';
 //  with no account. Each answer has its own token, so the person can come back
 //  and change it, the way Framadate remembers a vote.
 // =============================================================================
-
-/** The roles this cafe usually fills. Used the first time a board is opened. */
-const DEFAULT_ROLES: Array<{ label: string; capacity: number | null }> = [
-  { label: "Table d'accueil", capacity: 2 },
-  { label: 'Installation salle – 13h30', capacity: 5 },
-  { label: 'Réparation', capacity: null },
-  { label: 'Couture', capacity: null },
-  { label: 'Navette', capacity: 2 },
-  { label: 'Préparation de gâteau, biscuits', capacity: null },
-  { label: 'Table de sortie', capacity: 2 },
-];
 
 interface EventRow {
   id: string;

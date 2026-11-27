@@ -4,7 +4,7 @@
   import { api } from '$lib/api';
   import CardNumber from '$lib/components/CardNumber.svelte';
   import { goto } from '$app/navigation';
-  import { Printer, Download, RotateCw, Copy, Images, Trash2, Users, Eraser } from 'lucide-svelte';
+  import { Printer, Download, RotateCw, Copy, Images, Trash2, Users, Eraser, Mail, Loader2 } from 'lucide-svelte';
   // Aliased: this page already has its own `cafe` holding the admin settings.
   import { cafe as cafeProfile } from '$lib/stores/cafe';
 
@@ -16,6 +16,7 @@
   // How many photos this session has, and how many a visitor can see. Shown
   // so the "Photos" button says whether there is anything to look at.
   let photoCounts: { total: number; published: number } | null = null;
+  let inviteBusy = false;
 
   async function load() {
     [detail, venues, users, cafe] = await Promise.all([
@@ -118,13 +119,50 @@
   }
   async function complete() {
     if (!confirm('Mark event as completed?')) return;
-    await api(`/api/admin/events/${id}/complete`, { method: 'POST', json: {} });
+    const res = await api<{ newsletter?: { configured: boolean; pushed: number; imported: number; errors: Array<{ message: string }> } }>(
+      `/api/admin/events/${id}/complete`,
+      { method: 'POST', json: {} },
+    );
     await load();
+    const newsletter = res.newsletter;
+    if (newsletter?.configured && newsletter.pushed > 0) {
+      const refused = newsletter.errors.length;
+      alert(
+        refused > 0
+          ? `Event ended. Sent ${newsletter.pushed} newsletter contacts; Yapla accepted ${newsletter.imported} and refused ${refused}. ${newsletter.errors[0]?.message ?? ''}`
+          : `Event ended. Sent ${newsletter.pushed} newsletter ${newsletter.pushed === 1 ? 'contact' : 'contacts'} to Yapla.`,
+      );
+    }
   }
   async function cancel() {
     if (!confirm('Cancel this event?')) return;
     await api(`/api/admin/events/${id}/cancel`, { method: 'POST', json: {} });
     await load();
+  }
+  async function invite() {
+    if (!confirm('Email the volunteer invitation to active volunteers?')) return;
+    inviteBusy = true;
+    error = '';
+    try {
+      const res = await api<{
+        skipped: boolean;
+        recipients: number;
+        sent: number;
+        failed: number;
+        errors: Array<{ email: string; message: string }>;
+      }>(`/api/admin/events/${id}/invites`, { method: 'POST', json: {} });
+      if (res.recipients === 0) {
+        alert('No active volunteers with an email address were found.');
+      } else if (res.failed > 0) {
+        alert(`Sent ${res.sent} of ${res.recipients} invitations. ${res.errors[0]?.message ?? 'Some emails failed.'}`);
+      } else {
+        alert(`Sent ${res.sent} volunteer ${res.sent === 1 ? 'invitation' : 'invitations'}.`);
+      }
+    } catch (err: any) {
+      error = err?.message || 'Could not send the invitations';
+    } finally {
+      inviteBusy = false;
+    }
   }
   async function regenerate() {
     await api(`/api/admin/events/${id}/regenerate-qr`, { method: 'POST', json: {} });
@@ -174,6 +212,12 @@
         <Images size={16} /> Photos{#if photoCounts && photoCounts.total > 0}<span class="font-normal text-slate-500"> ({photoCounts.total})</span>{/if}
       </a>
       <a class="btn-secondary" href={`/admin/events/${id}/rota`}><Users size={16} /> Sign-up</a>
+      {#if detail.event.status === 'scheduled' || detail.event.status === 'active'}
+        <button class="btn-secondary" on:click={invite} disabled={inviteBusy}>
+          {#if inviteBusy}<Loader2 class="animate-spin" size={16} />{:else}<Mail size={16} />{/if}
+          Invite volunteers
+        </button>
+      {/if}
       <button class="btn-secondary" on:click={clone}><Copy size={16} /> Clone</button>
       <button class="btn-danger-outline" on:click={clearData}><Eraser size={16} /> Clear repairs</button>
       <!-- Quiet, not a solid red button: deleting a session is rare and should

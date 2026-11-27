@@ -38,6 +38,17 @@ export interface Bindings {
   ORDS_COUNTRY?: string;
   /** The language to show: 'auto' (the browser's), 'en' or 'fr'. Optional. */
   LANGUAGE?: string;
+
+  /**
+   * Cakemail personal access token, used to add newsletter subscribers.
+   * Yapla Newsletters runs on Cakemail, and its own API needs a Plus plan, so
+   * this token is the direct route. Keep it secret. Optional.
+   */
+  CAKEMAIL_TOKEN?: string;
+  /** The numeric Cakemail list id, for example 9524050. Optional. */
+  CAKEMAIL_LIST_ID?: string;
+  /** The Cakemail account id, when one login can see more than one. Optional. */
+  CAKEMAIL_ACCOUNT_ID?: string;
 }
 
 export function bindings(): Bindings {
@@ -101,4 +112,24 @@ export const env = {
     const value = bindings().LANGUAGE?.trim().toLowerCase();
     return value === 'en' || value === 'fr' ? value : 'auto';
   },
+  /** A Cakemail personal access token, or empty when the cafe has not set one. */
+  get CAKEMAIL_TOKEN(): string {
+    return bindings().CAKEMAIL_TOKEN?.trim() || '';
+  },
+  /** The Cakemail list to add newsletter subscribers to, or null when unset. */
+  get CAKEMAIL_LIST_ID(): number | null {
+    return positiveId(bindings().CAKEMAIL_LIST_ID);
+  },
+  /** The Cakemail account, or null to let the API choose the default. */
+  get CAKEMAIL_ACCOUNT_ID(): number | null {
+    return positiveId(bindings().CAKEMAIL_ACCOUNT_ID);
+  },
 };
+
+/** A whole number above zero, from a setting that may be empty or malformed. */
+function positiveId(value: string | undefined): number | null {
+  const text = (value ?? '').trim();
+  if (!/^\d+$/.test(text)) return null;
+  const n = Number(text);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}

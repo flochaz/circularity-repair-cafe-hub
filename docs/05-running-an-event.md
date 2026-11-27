@@ -23,6 +23,12 @@ right. The badge changes from *scheduled* to *active*. From this moment:
 You can only activate one event at a time. If you forgot to **End event**
 on the last one, the system will refuse — go and end it first.
 
+If the cafe has set up automatic volunteer invitations (see
+[Running your hub](./running-your-hub.md#automations)), creating the session
+already emailed the team. Otherwise, open the session and press
+**Invite volunteers**. That opens the sign-up board and sends the link. You
+can send it again at any time.
+
 ### 2. Stick the QR poster on the door
 
 You printed this at `/admin/events/<id>/print`. Anywhere customers will
@@ -133,6 +139,13 @@ This:
 There's no rush — leave it active until you're certain no more items are
 being worked on. You can still mark individual jobs complete on a
 completed event.
+
+If the cafe has connected Yapla Newsletters (see
+[Running your hub](./running-your-hub.md#send-newsletter-subscribers-to-yapla)),
+ending the event also adds the visitors who ticked the newsletter box to
+your Yapla list. The page tells you how many were added. If Yapla cannot be
+reached, the event still ends and you can try again from
+**Admin > Newsletter**.
 
 ### 2. (Optional) chase up "cannot repair" follow-ups
 

@@ -2,13 +2,16 @@ import type { App } from '../../lib/router.js';
 import { db, inList } from '../../db/index.js';
 import { cafes, eventTemplates, events, linuxInstalls, preRegistrations, repairImages, repairJobs, repairerEvents, skillCategories, users, venues } from '../../db/schema.js';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
-import { eventTemplateSchema, oneOffEventSchema } from '@circularity/shared';
+import { eventTemplateSchema, oneOffEventSchema, readAutomationSettings } from '@circularity/shared';
 import { addMonthsIso, generateInstances, todayIso } from '../../services/recurrence.js';
 import { generateEventQrPng, qrUrlFor } from '../../services/qrcode.js';
 import { checkInToken } from '../../utils/tokens.js';
 import { audit } from '../../utils/audit.js';
 import { env } from '../../env.js';
 import { deleteImage } from '../../services/imageUpload.js';
+import { CakemailError } from '../../services/cakemail.js';
+import { pushNewsletter, type NewsletterPushSummary } from '../../services/newsletter.js';
+import { InviteError, sendVolunteerInvites, type InviteResult } from '../../services/invites.js';
 
 async function regenerateQr(eventId: string): Promise<string | null> {
   const [cafe] = await db.select({ publicUrl: cafes.publicUrl }).from(cafes).limit(1);
@@ -19,6 +22,34 @@ async function regenerateQr(eventId: string): Promise<string | null> {
   const qrUrl = await generateEventQrPng(cafe.publicUrl, token, eventId);
   await db.update(events).set({ qrCodeUrl: qrUrl, checkInToken: token, updatedAt: new Date() }).where(eq(events.id, eventId));
   return qrUrl;
+}
+
+/**
+ * Add this session's newsletter opt-ins to Yapla. Ending the session must
+ * still succeed if Cakemail is down, so this reports the problem rather than
+ * throwing.
+ */
+async function pushEventNewsletter(eventId: string): Promise<NewsletterPushSummary> {
+  try {
+    return await pushNewsletter(eventId);
+  } catch (err) {
+    const message = err instanceof CakemailError ? err.message : 'Could not reach Cakemail';
+    return { configured: true, pushed: 0, imported: 0, errors: [{ email: '', message }] };
+  }
+}
+
+/**
+ * Invite volunteers after creating a session. Creating the session must still
+ * succeed if the email cannot be sent, so this returns the problem instead of
+ * throwing.
+ */
+async function inviteVolunteersQuietly(eventId: string): Promise<InviteResult> {
+  try {
+    return await sendVolunteerInvites(eventId);
+  } catch (err) {
+    const message = err instanceof InviteError || err instanceof CakemailError ? err.message : 'Could not send the invitations';
+    return { skipped: false, reason: null, recipients: 0, sent: 0, failed: 0, signupUrl: null, errors: [{ email: '', message }] };
+  }
 }
 
 export async function adminEventsRoutes(app: App): Promise<void> {
@@ -115,8 +146,26 @@ export async function adminEventsRoutes(app: App): Promise<void> {
       })
       .returning();
     const qrUrl = await regenerateQr(created.id);
-    await audit({ request, actorId: me.sub, actorType: me.role, action: 'event.created', entityType: 'event', entityId: created.id });
-    return { ...created, qrCodeUrl: qrUrl };
+    // If the cafe has turned on automatic invitations, this opens the volunteer
+    // board and emails the team. A mail problem is reported, not fatal.
+    const invite = await inviteVolunteersQuietly(created.id);
+    await audit({
+      request,
+      actorId: me.sub,
+      actorType: me.role,
+      action: 'event.created',
+      entityType: 'event',
+      entityId: created.id,
+      metadata: {
+        invite: {
+          skipped: invite.skipped,
+          recipients: invite.recipients,
+          sent: invite.sent,
+          failed: invite.failed,
+        },
+      },
+    });
+    return { ...created, qrCodeUrl: qrUrl, invite };
   });
 
   // Update one-off / individual event
@@ -306,8 +355,69 @@ export async function adminEventsRoutes(app: App): Promise<void> {
       reply.code(404).send({ error: 'Event not found', code: 'event/not_found' });
       return;
     }
-    await audit({ request, actorId: me.sub, actorType: me.role, action: 'event.completed', entityType: 'event', entityId: id });
-    return updated;
+    // The end of a session is the natural moment to send the people who said
+    // yes to the newsletter. This is best effort: a Cakemail problem must
+    // never stop a volunteer from closing the session.
+    const [cafe] = await db.select({ automations: cafes.automations }).from(cafes).limit(1);
+    const settings = readAutomationSettings(cafe?.automations);
+    const newsletter = settings.newsletterOnEnd
+      ? await pushEventNewsletter(id)
+      : { configured: true, pushed: 0, imported: 0, errors: [] };
+    await audit({
+      request,
+      actorId: me.sub,
+      actorType: me.role,
+      action: 'event.completed',
+      entityType: 'event',
+      entityId: id,
+      metadata: {
+        newsletter: {
+          configured: newsletter.configured,
+          pushed: newsletter.pushed,
+          imported: newsletter.imported,
+          errors: newsletter.errors.length,
+        },
+      },
+    });
+    return { ...updated, newsletter };
+  });
+
+  /**
+   * Send the volunteer invitation again, or for the first time. The event page
+   * uses this, so recurring sessions can be invited too.
+   */
+  app.post('/api/admin/events/:id/invites', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const me = request.auth!;
+    try {
+      const result = await sendVolunteerInvites(id, { force: true });
+      await audit({
+        request,
+        actorId: me.sub,
+        actorType: me.role,
+        action: 'event.invites_sent',
+        entityType: 'event',
+        entityId: id,
+        metadata: { recipients: result.recipients, sent: result.sent, failed: result.failed },
+      });
+      return result;
+    } catch (err) {
+      if (err instanceof InviteError) {
+        reply.code(err.code === 'event/not_found' || err.code === 'cafe/missing' ? 404 : 400).send({ error: err.message, code: err.code });
+        return;
+      }
+      const message = err instanceof CakemailError ? err.message : 'Could not send the invitations';
+      await audit({
+        request,
+        actorId: me.sub,
+        actorType: me.role,
+        action: 'event.invites_failed',
+        entityType: 'event',
+        entityId: id,
+        metadata: { message },
+      });
+      reply.code(502).send({ error: message, code: 'event/invites_failed' });
+    }
   });
 
   app.post('/api/admin/events/:id/cancel', async (request, reply) => {

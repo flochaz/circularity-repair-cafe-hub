@@ -505,6 +505,60 @@ export const cafeSettingsSchema = z.object({
     .or(z.literal('')),
 });
 
+// ─────────────────────────────── Automations ───────────────────────────────
+// Settings for the things the hub does by itself. They live in one JSON blob
+// on the cafe row, so adding a new automation does not need a new column.
+// Secrets, such as the Cakemail token, stay in Cloudflare, not here.
+
+export const VOLUNTEER_INVITE_AUDIENCES = ['all_active', 'repairers'] as const;
+
+export const DEFAULT_VOLUNTEER_INVITE_SUBJECT = 'Volunteers needed: {event}';
+
+export const DEFAULT_VOLUNTEER_INVITE_BODY = `Hello {volunteer},
+
+We are getting ready for {event} at {venue} on {date}, from {start} to {end}.
+
+Please tell us whether you can help:
+{link}
+
+Thank you,
+{cafe}`;
+
+export const automationSettingsSchema = z.object({
+  /** Email active volunteers when a one-off session is created. */
+  inviteOnCreate: z.boolean().default(false),
+  /** Who receives the invitation. */
+  inviteAudience: z.enum(VOLUNTEER_INVITE_AUDIENCES).default('all_active'),
+  inviteSubject: z.string().trim().min(1, 'Give the email a subject').max(200).default(DEFAULT_VOLUNTEER_INVITE_SUBJECT),
+  inviteBody: z.string().trim().min(1, 'Give the email a message').max(5000).default(DEFAULT_VOLUNTEER_INVITE_BODY),
+  /** Cakemail sender id. It is not a secret, but it is account specific. */
+  inviteSenderId: z.string().max(200).optional().nullable().transform((v) => v?.trim() || null),
+  /** Optional Reply-To address. */
+  inviteReplyTo: z
+    .string()
+    .max(200)
+    .optional()
+    .nullable()
+    .or(z.literal(''))
+    .transform((v) => (v ? v.trim() : null))
+    .refine((v) => v === null || /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v), 'Use a valid email address'),
+  /** Push the session's newsletter opt-ins to Yapla when it ends. */
+  newsletterOnEnd: z.boolean().default(true),
+  /** The contact limit on the Cakemail / Yapla Newsletters plan. */
+  newsletterPlanLimit: z.number().int().positive().max(100000).default(500),
+  /** How many free places to keep for new subscribers. */
+  newsletterReserve: z.number().int().min(0).max(10000).default(30),
+});
+
+export type AutomationSettings = z.infer<typeof automationSettingsSchema>;
+
+export const DEFAULT_AUTOMATION_SETTINGS: AutomationSettings = automationSettingsSchema.parse({});
+
+/** Read the stored blob, filling in defaults for anything missing. */
+export function readAutomationSettings(value: unknown): AutomationSettings {
+  return automationSettingsSchema.parse(value ?? {});
+}
+
 // ─────────────────────────── Volunteer sign-up board ───────────────────────────
 // A per-session rota, like the Framadate poll a cafe often uses: the columns are
 // roles or tasks, and each volunteer answers yes / if needed / no. One open link

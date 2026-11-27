@@ -57,6 +57,14 @@
           method: 'POST',
           json: oneoff,
         });
+        const invite = created.invite;
+        if (invite && !invite.skipped) {
+          if (invite.sent > 0) {
+            alert(`Session created. Sent ${invite.sent} volunteer ${invite.sent === 1 ? 'invitation' : 'invitations'}.`);
+          } else if (invite.errors?.length) {
+            alert(`Session created, but the invitation email failed: ${invite.errors[0]?.message ?? 'unknown error'}`);
+          }
+        }
         goto(`/admin/events/${created.id}`);
       } else {
         const rule: any = { frequency: template.frequency, byWeekday: template.weekday };

@@ -38,6 +38,126 @@ again.
 | `EVENT_GENERATION_MONTHS` | How far ahead repeating sessions are created. | `12` |
 | `SECRET_KEY` | Signs sign-in tokens. You do not need it: the hub makes its own key the first time it runs. Changing it signs everyone out. | made for you |
 | `DEMO_MODE` | Only for a public try-it-out site. See [docs/demo.md](./demo.md). Never set it on a real cafe. | `false` |
+| `CAKEMAIL_TOKEN` | Optional fallback for a Cakemail personal access token. Normally you paste it in **Settings > Automations**. See [Automations](#automations). | use the saved setting, or the CSV export only |
+| `CAKEMAIL_LIST_ID` | Optional fallback for the number in the Yapla Newsletters address, for example `9524050` from `#/contacts?listId=9524050`. Normally set in **Settings > Automations**. | use the saved setting, or the CSV export only |
+| `CAKEMAIL_ACCOUNT_ID` | Optional fallback when one Cakemail login can see more than one account. Normally set in **Settings > Automations**. | the default account |
+
+## Automations
+
+The **Settings > Automations** tab holds the things the hub does by itself.
+Emails go through Cakemail, the service behind Yapla Newsletters. You do not
+need the Yapla Plus plan for this.
+
+### Create the Cakemail token
+
+1. Open [Yapla Newsletters](https://communications.yapla.com) and sign in.
+   If you normally arrive from the Yapla menu and do not know this password,
+   use **Forgot password?** on that page once to set one.
+2. In the account menu (your name or organisation, top right), open
+   **Personal Access Tokens**. Some accounts group it under **Developer
+   settings**.
+3. Create a token named `Repair Cafe Hub` with these scopes:
+   - `contacts:import` for the newsletter and bulk unsubscribes.
+   - `contacts:read` for the list-health tool.
+   - `campaigns:read` for recent campaigns.
+   - `reports:read` for open rates and list size.
+   - `emailapi:send` for volunteer invitations.
+   - `senders:read` so the hub can list your senders.
+4. Copy the token. Yapla shows it only once.
+5. In the hub, open **Settings > Automations**.
+6. Paste the token into **Cakemail token**. Add the **Newsletter list id**,
+   for example `9524050`, and the account id only if your login can see more
+   than one Cakemail account. Click **Save connection**.
+
+The token is stored encrypted in the hub and is never shown again. It is not
+included in a backup, so paste it again after moving a hub to a new database.
+For stronger protection, set `SECRET_KEY` in Cloudflare as a Worker secret, so
+the encryption key is not kept in the database. A saved token wins over the
+Worker variables. You can
+still set `CAKEMAIL_TOKEN`, `CAKEMAIL_LIST_ID` and `CAKEMAIL_ACCOUNT_ID` in
+Cloudflare if you prefer, for example when one operator manages several hubs.
+If you already made a token for the newsletter, either edit it to add
+`emailapi:send` and `senders:read`, or make a new token and replace it here.
+
+If **Personal Access Tokens** is not in the menu, or the API refuses the
+token, ask `support@yapla.com` to enable API access for the newsletter
+account. The Yapla Plus plan is not needed.
+
+### Send newsletter subscribers to Yapla
+
+Use **Settings > Automations** to choose whether ending a session sends that
+session's opt-ins to Yapla. The [Newsletter page](/admin/newsletter) also has a
+**Push to Yapla** button, for catching up after a failed push or before this
+automation existed.
+
+Two rules the hub keeps:
+
+- Only people who ticked the newsletter box are sent. The ordinary repair
+  contact is never used.
+- Someone who unsubscribed in Yapla stays unsubscribed. The hub asks Cakemail
+  not to resubscribe anybody.
+
+If you have not set the token, the CSV export still works. Import it by hand
+under **Audience > Contacts** in Yapla Newsletters.
+
+### Make room for new subscribers
+
+If your plan has a contact limit, set **Plan contact limit** and **Keep room
+for new subscribers** in **Settings > Automations**. For a 500-contact plan and
+a reserve of 30, the hub aims for 470 active contacts. This assumes the limit is
+the number of contacts. If your plan limits sends per month instead, removing
+contacts will not change that limit.
+
+On the [Newsletter page](/admin/newsletter), the **Room for new subscribers**
+tool shows the active count and how many places are left. It can use Cakemail's
+own activity filters to find contacts who:
+
+- were sent the selected campaign but did not open it, or
+- did not open or click any email in the last 3, 6 or 12 months.
+
+Review the list, download the CSV if you want a second opinion, and then
+unsubscribe only the people you select. Unsubscribing removes them from the
+list immediately, so new subscribers can take their place. Cakemail recalculates
+billing at the next cycle. The tool never deletes contacts.
+
+Open tracking is not perfect. Some people block images or use privacy
+protection, and a "not opened" contact may still read the newsletter. Start
+with the oldest non-openers and keep the reserve you set.
+
+This tool needs `contacts:read`, `campaigns:read` and `reports:read` on the
+Cakemail token, in addition to `contacts:import` for the unsubscribe step.
+
+### Invite volunteers when a session is created
+
+1. In **Settings > Automations**, click **Load senders from Cakemail** and pick
+   the confirmed sender your cafe uses. If the list is empty, add and confirm a
+   sender in Yapla Newsletters first.
+2. Edit the subject and message. Keep `{link}` in the message: that is the
+   volunteer sign-up link. The other placeholders are `{event}`, `{date}`,
+   `{start}`, `{end}`, `{venue}`, `{cafe}` and `{volunteer}`.
+3. Click **Send test to me** and check the email.
+4. Turn on **Email active volunteers when a one-off session is created** and
+   save.
+
+When a one-off session is created, the hub opens its volunteer sign-up board,
+adds the usual roles, and emails the audience you chose. If the board was
+already open, the email uses the same link.
+
+Recurring sessions created from a template do not send automatically, because
+one template can create many dates at once. Open a session and click
+**Invite volunteers** when you are ready. The same button sends the invitation
+again if somebody missed it.
+
+Three limits:
+
+- The cafe must have a **Public URL** in **Cafe profile**. Without it there is
+  no sign-up link to put in the email.
+- Up to 40 volunteers receive one send. This keeps the hub inside the free
+  Cloudflare request limit. For a larger team, send the rest by hand or use a
+  Cakemail campaign.
+- The Cakemail account must allow transactional email. If Cakemail refuses the
+  send, the error on the page says which permission or sender is missing. Ask
+  `support@yapla.com` if the Email API is not enabled on your plan.
 
 ## Updating
 

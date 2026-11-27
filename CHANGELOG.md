@@ -2,6 +2,36 @@
 
 Notable changes to the Repair Café Hub. Newest first.
 
+## Unreleased
+
+### Added
+
+- **Newsletter subscribers can go straight to Yapla.** Yapla Newsletters runs
+  on Cakemail, and the hub can now add the people who ticked the newsletter box
+  to the cafe's Yapla list. Ending a session sends that session's opt-ins
+  automatically. There is also a **Push to Yapla** button on the Newsletter
+  page for catching up. Set `CAKEMAIL_TOKEN` and `CAKEMAIL_LIST_ID` to turn it
+  on. The CSV export still works without them.
+- **A new Automations settings tab.** It holds the newsletter switch and the
+  volunteer invitation settings: who receives the email, the Cakemail sender,
+  the subject, the message and an optional reply-to address. There is a
+  **Send test to me** button, so an admin can check the real email before a
+  session exists.
+- **The Cakemail connection is configured in the hub.** Paste the token and
+  list id in Settings > Automations. The token is stored encrypted in the hub,
+  is never shown again, and is not included in backups. The Cloudflare
+  variables still work as a fallback.
+- **A list-health tool on the Newsletter page.** It uses Cakemail's own
+  activity filters to find contacts who did not open a campaign, or who did not
+  open or click in a period. Review the list, download it, and unsubscribe only
+  the chosen contacts. Set the plan limit and the number of places to keep free
+  in Settings > Automations. Unsubscribing removes a contact from the list
+  immediately; the tool never deletes anybody.
+- **Invite volunteers when a session is created.** The hub can open the
+  session's sign-up board, add the usual roles, and email active volunteers a
+  link to sign up. The **Invite volunteers** button on a session sends the
+  same email on demand, including for recurring sessions.
+
 ## 1.14.0 (23 October 2026)
 
 ### Added

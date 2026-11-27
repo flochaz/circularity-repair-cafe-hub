@@ -172,9 +172,21 @@
   async function endSession(id: string) {
     busy = true;
     try {
-      await api(`/api/admin/events/${id}/complete`, { method: 'POST', json: {} });
+      const res = await api<{ newsletter?: { configured: boolean; pushed: number; imported: number; errors: Array<{ message: string }> } }>(
+        `/api/admin/events/${id}/complete`,
+        { method: 'POST', json: {} },
+      );
       confirmEnd = false;
       await load();
+      const newsletter = res.newsletter;
+      if (newsletter?.configured && newsletter.pushed > 0) {
+        const refused = newsletter.errors.length;
+        alert(
+          refused > 0
+            ? `Session ended. Sent ${newsletter.pushed} newsletter contacts; Yapla accepted ${newsletter.imported} and refused ${refused}. ${newsletter.errors[0]?.message ?? ''}`
+            : `Session ended. Sent ${newsletter.pushed} newsletter ${newsletter.pushed === 1 ? 'contact' : 'contacts'} to Yapla.`,
+        );
+      }
     } finally {
       busy = false;
     }

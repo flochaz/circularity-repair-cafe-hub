@@ -166,6 +166,8 @@ export const cafes = sqliteTable('cafes', {
   /** The admin told us the cafe is not on repaircafe.org, so we stop asking. */
   listingNotListed: bool('listing_not_listed').notNull().default(false),
   localCafeSlugs: textArray('local_cafe_slugs').notNull().default([]),
+  /** Automatic email and newsletter settings. See shared automationSettingsSchema. */
+  automations: json('automations').notNull().default({}),
   telemetryLevel: text('telemetry_level').notNull().default('none'),
   telemetryInstallId: uuid('telemetry_install_id'),
   telemetryToken: text('telemetry_token'),
