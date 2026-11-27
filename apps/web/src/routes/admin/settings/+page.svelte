@@ -399,6 +399,7 @@
   let cakemailAccountId: number | null = null;
   let cakemailBusy = false;
   let cakemailSaved = '';
+  let testResult: { sent: boolean; error: string | null; emailId: string | null; status: string | null } | null = null;
 
   async function loadAutomations(): Promise<void> {
     try {
@@ -504,20 +505,30 @@
   }
 
   async function sendTestEmail(): Promise<void> {
+    testResult = null;
     const saved = await saveAutomations();
-    if (!saved) return;
+    if (!saved) {
+      testResult = { sent: false, error: automationError || 'Could not save the automation settings', emailId: null, status: null };
+      return;
+    }
     const connection = await saveCakemailConnection();
-    if (!connection) return;
+    if (!connection) {
+      testResult = { sent: false, error: automationError || 'Could not save the Cakemail connection', emailId: null, status: null };
+      return;
+    }
     automationBusy = true;
     try {
-      const res = await api<{ sent: boolean; error: string | null }>('/api/admin/settings/automations/test', {
-        method: 'POST',
-        json: {},
-      });
-      if (res.sent) automationSaved = `Test email sent to ${$auth?.user.email ?? 'you'}.`;
+      const res = await api<{ sent: boolean; error: string | null; emailId: string | null; status: string | null }>(
+        '/api/admin/settings/automations/test',
+        { method: 'POST', json: {} },
+      );
+      testResult = res;
+      if (res.sent) automationSaved = `Test email accepted by Cakemail for ${$auth?.user.email ?? 'you'}.`;
       else automationError = res.error ?? 'Could not send the test email';
     } catch (err: any) {
-      automationError = err?.message ?? 'Could not send the test email';
+      const message = err?.message ?? 'Could not send the test email';
+      automationError = message;
+      testResult = { sent: false, error: message, emailId: null, status: null };
     } finally {
       automationBusy = false;
     }
@@ -1661,12 +1672,39 @@
         </p>
 
         <div class="flex flex-wrap items-center gap-2">
-          <button class="btn-secondary" type="button" on:click={sendTestEmail} disabled={automationBusy || !automation.inviteSenderId}>
+          <button class="btn-secondary" type="button" on:click={sendTestEmail} disabled={automationBusy}>
             {#if automationBusy}<Loader2 class="animate-spin" size={16} />{:else}<Send size={16} />{/if}
             Send test to me
           </button>
           <span class="text-xs text-slate-500">This saves these settings first.</span>
+          {#if !automation.inviteSenderId}<span class="text-xs text-amber-700">Choose a sender first.</span>{/if}
         </div>
+
+        {#if testResult}
+          <div class="rounded-lg px-3 py-2 text-sm {testResult.sent ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-800'}">
+            <p class="font-medium">{testResult.sent ? 'Test email accepted by Cakemail' : 'Test email failed'}</p>
+            {#if testResult.sent}
+              <p>
+                Status: {testResult.status ?? 'queued'}{#if testResult.emailId}, Cakemail id: {testResult.emailId}{/if}
+              </p>
+              <p class="mt-1 text-xs">
+                Check {$auth?.user.email ?? 'your inbox'} and the spam folder. A queued email can still fail later if the
+                address bounces.
+              </p>
+            {:else}
+              <p>{testResult.error ?? 'Unknown error'}</p>
+              {#if testResult.status || testResult.emailId}
+                <p class="mt-1 text-xs">
+                  Status: {testResult.status ?? 'unknown'}{#if testResult.emailId}, Cakemail id: {testResult.emailId}{/if}
+                </p>
+              {/if}
+              <p class="mt-1 text-xs">
+                Common causes: the sender is not confirmed in Cakemail, the token is missing emailapi:send, or the
+                recipient is on Cakemail's suppression list.
+              </p>
+            {/if}
+          </div>
+        {/if}
       </section>
 
       <div class="flex justify-end">

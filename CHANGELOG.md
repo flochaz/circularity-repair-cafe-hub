@@ -31,6 +31,10 @@ Notable changes to the Repair Café Hub. Newest first.
   session's sign-up board, add the usual roles, and email active volunteers a
   link to sign up. The **Invite volunteers** button on a session sends the
   same email on demand, including for recurring sessions.
+- **Test email results are shown.** The Automations page now says whether
+  Cakemail accepted the test, its status and Cakemail id, or the reason it
+  refused. A submission that Cakemail marks `rejected` or `error` is a failure,
+  not a success.
 
 ## 1.14.0 (23 October 2026)
 

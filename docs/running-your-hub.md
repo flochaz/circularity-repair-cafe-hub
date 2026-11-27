@@ -135,7 +135,10 @@ Cakemail token, in addition to `contacts:import` for the unsubscribe step.
 2. Edit the subject and message. Keep `{link}` in the message: that is the
    volunteer sign-up link. The other placeholders are `{event}`, `{date}`,
    `{start}`, `{end}`, `{venue}`, `{cafe}` and `{volunteer}`.
-3. Click **Send test to me** and check the email.
+3. Click **Send test to me**. The panel under the button says whether Cakemail
+   accepted the email, its status and Cakemail id, or the reason it refused.
+   If it says accepted but nothing arrives, check the spam folder and that the
+   recipient is not on the Cakemail suppression list.
 4. Turn on **Email active volunteers when a one-off session is created** and
    save.
 

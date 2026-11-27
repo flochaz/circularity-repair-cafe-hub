@@ -77,7 +77,7 @@ function cakemail() {
       });
     }
     if (url.includes('/v2/emails')) {
-      return Response.json({ data: { id: 'email-1', status: 'submitted' } }, { status: 201 });
+      return Response.json({ submitted: true, data: { id: 'email-1', status: 'queued' } }, { status: 201 });
     }
     if (url.includes('/import-contacts')) {
       return Response.json({ id: [1], imported: true }, { status: 201 });
@@ -199,14 +199,26 @@ describe('volunteer invitations', () => {
     expect(email!.body.email).toBe('ada@example.org');
   });
 
-  it('sends a test to the admin', async () => {
+  it('sends a test to the admin and reports the Cakemail status', async () => {
     const sent = cakemail();
     const res = await withCakemail(() => call('/api/admin/settings/automations/test', { method: 'POST', token: admin, json: {} }));
     expect(res.status).toBe(200);
-    expect(res.body.sent).toBe(true);
+    expect(res.body).toMatchObject({ sent: true, error: null, emailId: 'email-1', status: 'queued' });
     const email = sent.find((item) => item.url.includes('/v2/emails'));
     expect(email!.body.email).toBe('ada@example.org');
     expect(email!.body.content.subject).toMatch(/^\[Test\]/);
+  });
+
+  it('reports a Cakemail rejection instead of claiming success', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      Response.json({ submitted: false, data: { id: 'email-2', status: 'rejected' } }, { status: 201 }),
+    );
+    const res = await withCakemail(() => call('/api/admin/settings/automations/test', { method: 'POST', token: admin, json: {} }));
+    expect(res.status).toBe(200);
+    expect(res.body.sent).toBe(false);
+    expect(res.body.error).toContain('rejected');
+    expect(res.body.emailId).toBe('email-2');
+    expect(res.body.status).toBe('rejected');
   });
 
   it('does not push the newsletter when the end-of-session switch is off', async () => {

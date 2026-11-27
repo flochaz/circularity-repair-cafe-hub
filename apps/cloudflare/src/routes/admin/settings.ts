@@ -268,13 +268,43 @@ export async function adminSettingsRoutes(app: App): Promise<void> {
   app.post('/api/admin/settings/automations/test', async (request, reply) => {
     const me = request.auth!;
     try {
-      return await sendVolunteerInviteTest(me.email, me.displayName);
+      const result = await sendVolunteerInviteTest(me.email, me.displayName);
+      await audit({
+        request,
+        actorId: me.sub,
+        actorType: me.role,
+        action: result.sent ? 'automation.test_email_sent' : 'automation.test_email_failed',
+        entityType: 'cafe',
+        metadata: {
+          to: me.email,
+          emailId: result.emailId,
+          status: result.status,
+          error: result.error,
+        },
+      });
+      return result;
     } catch (err) {
       if (err instanceof InviteError) {
+        await audit({
+          request,
+          actorId: me.sub,
+          actorType: me.role,
+          action: 'automation.test_email_failed',
+          entityType: 'cafe',
+          metadata: { to: me.email, error: err.message },
+        });
         reply.code(400).send({ error: err.message, code: err.code });
         return;
       }
       const message = err instanceof CakemailError ? err.message : 'Could not send the test email';
+      await audit({
+        request,
+        actorId: me.sub,
+        actorType: me.role,
+        action: 'automation.test_email_failed',
+        entityType: 'cafe',
+        metadata: { to: me.email, error: message },
+      });
       reply.code(502).send({ error: message, code: 'automations/test_failed' });
     }
   });

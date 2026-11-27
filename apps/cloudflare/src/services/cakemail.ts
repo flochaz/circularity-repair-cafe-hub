@@ -72,6 +72,10 @@ export class CakemailError extends Error {
   constructor(
     message: string,
     readonly status: number | null = null,
+    /** The Cakemail submission id, when the request reached the API. */
+    readonly emailId: string | null = null,
+    /** The submission status, such as queued, rejected or error. */
+    readonly emailStatus: string | null = null,
   ) {
     super(message);
     this.name = 'CakemailError';
@@ -196,11 +200,18 @@ export async function sendCakemailEmail(
     throw new CakemailError(`Cakemail refused the email (${response.status}): ${describeError(body, text)}`, response.status);
   }
 
-  const data = (body as { data?: { id?: unknown; status?: unknown } } | null)?.data;
-  return {
-    id: typeof data?.id === 'string' ? data.id : null,
-    status: typeof data?.status === 'string' ? data.status : null,
-  };
+  const reply = body as { submitted?: unknown; data?: { id?: unknown; status?: unknown } } | null;
+  const id = typeof reply?.data?.id === 'string' ? reply.data.id : null;
+  const status = typeof reply?.data?.status === 'string' ? reply.data.status : null;
+  if (reply?.submitted === false || status === 'rejected' || status === 'error') {
+    throw new CakemailError(
+      `Cakemail did not accept the email (status: ${status ?? 'unknown'}${id ? `, id: ${id}` : ''}). Check that the sender is confirmed and allowed to send.`,
+      200,
+      id,
+      status,
+    );
+  }
+  return { id, status };
 }
 
 /**

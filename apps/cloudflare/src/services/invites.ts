@@ -205,7 +205,10 @@ export async function sendVolunteerInvites(eventId: string, options: { force?: b
  * details. It uses the saved settings, so the admin can check the real subject
  * and wording before a session exists.
  */
-export async function sendVolunteerInviteTest(to: string, adminName: string): Promise<{ sent: boolean; error: string | null }> {
+export async function sendVolunteerInviteTest(
+  to: string,
+  adminName: string,
+): Promise<{ sent: boolean; error: string | null; emailId: string | null; status: string | null }> {
   const [cafe] = await db.select().from(cafes).limit(1);
   if (!cafe) throw new InviteError('Cafe not initialized', 'cafe/missing');
   const settings = readAutomationSettings(cafe.automations);
@@ -230,16 +233,24 @@ export async function sendVolunteerInviteTest(to: string, adminName: string): Pr
   };
 
   try {
-    await sendCakemailEmail({
-      to,
-      subject: `[Test] ${fillInviteTemplate(settings.inviteSubject, values)}`,
-      text: fillInviteTemplate(settings.inviteBody, values),
-      senderId: settings.inviteSenderId!,
-      senderName: cafe.name,
-      replyTo: settings.inviteReplyTo,
-    }, auth);
-    return { sent: true, error: null };
+    const result = await sendCakemailEmail(
+      {
+        to,
+        subject: `[Test] ${fillInviteTemplate(settings.inviteSubject, values)}`,
+        text: fillInviteTemplate(settings.inviteBody, values),
+        senderId: settings.inviteSenderId!,
+        senderName: cafe.name,
+        replyTo: settings.inviteReplyTo,
+      },
+      auth,
+    );
+    return { sent: true, error: null, emailId: result.id, status: result.status };
   } catch (err) {
-    return { sent: false, error: err instanceof CakemailError ? err.message : 'Could not send the test email' };
+    return {
+      sent: false,
+      error: err instanceof CakemailError ? err.message : 'Could not send the test email',
+      emailId: err instanceof CakemailError ? err.emailId : null,
+      status: err instanceof CakemailError ? err.emailStatus : null,
+    };
   }
 }
