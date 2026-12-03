@@ -231,13 +231,13 @@ export async function authRoutes(app: App): Promise<void> {
       return;
     }
     const accessToken = await app.signAccessToken(result.user);
-    // Re-set the cookie even when the token is not rotated so the browser
-    // expiry slides forward on every visit.
+    // Match the cookie to the refresh token's own expiry. A station session
+    // lasts one day, or 30 days when the volunteer asked to stay signed in.
     reply.setCookie(REFRESH_COOKIE, result.newToken ?? raw, {
       httpOnly: true,
       sameSite: 'lax',
       path: '/',
-      maxAge: 60 * 60 * 24 * env.REFRESH_TOKEN_DAYS,
+      maxAge: Math.max(0, Math.floor((result.expiresAt.getTime() - Date.now()) / 1000)),
     });
     return {
       accessToken,

@@ -61,6 +61,15 @@
 
   afterNavigate(() => {
     drawerOpen = false;
+    // A station volunteer who closes the browser can come back to the page
+    // they were on, not just the queue.
+    try {
+      if (localStorage.getItem('hub.station') && $page.url.pathname.startsWith('/repairer')) {
+        localStorage.setItem('hub.station.lastPath', `${$page.url.pathname}${$page.url.search}`);
+      }
+    } catch {
+      /* private mode */
+    }
   });
 
   async function signOut() {
@@ -69,7 +78,9 @@
     auth.set(null);
     stationToken = '';
     try {
-      localStorage.removeItem('hub.station');
+      for (const key of ['hub.station', 'hub.station.user', 'hub.station.remember', 'hub.station.lastPath']) {
+        localStorage.removeItem(key);
+      }
     } catch {
       /* private mode */
     }
@@ -114,7 +125,7 @@
         </div>
         <a href="/" class="flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100"><Globe size={18} class="text-slate-400" /> {$t('View the website')}</a>
         {#if stationToken}
-          <a href={`/station/${stationToken}`} class="flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100"><Users size={18} class="text-slate-400" /> {$t('Switch volunteer')}</a>
+          <a href={`/station/${stationToken}?switch=1`} class="flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100"><Users size={18} class="text-slate-400" /> {$t('Switch volunteer')}</a>
         {/if}
         <button type="button" on:click={signOut} class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-100"><LogOut size={18} class="text-slate-400" /> {$t('Sign out')}</button>
         {#if !pathname.startsWith('/admin')}
@@ -177,7 +188,7 @@
           <div class="border-t border-slate-200 p-3 space-y-1">
             <a href="/" class="flex items-center gap-3 px-3 py-3 rounded-lg text-slate-800 hover:bg-slate-100"><Globe size={20} class="text-slate-400" /> {$t('View the website')}</a>
             {#if stationToken}
-              <a href={`/station/${stationToken}`} class="flex items-center gap-3 px-3 py-3 rounded-lg text-slate-800 hover:bg-slate-100"><Users size={20} class="text-slate-400" /> {$t('Switch volunteer')}</a>
+              <a href={`/station/${stationToken}?switch=1`} class="flex items-center gap-3 px-3 py-3 rounded-lg text-slate-800 hover:bg-slate-100"><Users size={20} class="text-slate-400" /> {$t('Switch volunteer')}</a>
             {/if}
             <button type="button" on:click={signOut} class="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-slate-800 hover:bg-slate-100"><LogOut size={20} class="text-slate-400" /> {$t('Sign out')}</button>
             {#if !pathname.startsWith('/admin')}

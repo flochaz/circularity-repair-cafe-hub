@@ -9,7 +9,7 @@
 // =============================================================================
 import { and, eq, gt, lt } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { hubMeta, refreshTokens, users } from '../db/schema.js';
+import { cafes, hubMeta, refreshTokens, users } from '../db/schema.js';
 import { bindings, env } from '../env.js';
 import { hashToken, randomToken, signJwt, verifyJwt } from './crypto.js';
 import type { HubReply, HubRequest, Hook, JWTPayload } from './router.js';
@@ -106,7 +106,7 @@ export function requireRole(...roles: Role[]): Hook {
 
 export async function issueTokens(
   user: TokenUser,
-  options: { refreshDays?: number } = {},
+  options: { refreshDays?: number; station?: { token: string; days: number } } = {},
 ): Promise<{ accessToken: string; refreshToken: string }> {
   const accessToken = await signAccessToken(user);
   const refreshToken = randomToken(32);
@@ -116,6 +116,8 @@ export async function issueTokens(
     userId: user.id,
     tokenHash: await hashToken(refreshToken),
     expiresAt,
+    stationToken: options.station?.token ?? null,
+    stationDays: options.station?.days ?? null,
   });
   return { accessToken, refreshToken };
 }
@@ -137,12 +139,17 @@ export async function rotateRefreshToken(rawToken: string): Promise<{
   user: TokenUser;
   /** New refresh token to set as the cookie, or null to keep the current one. */
   newToken: string | null;
+  /** When the refresh token itself expires. */
+  expiresAt: Date;
 } | null> {
   const tokenHash = await hashToken(rawToken);
   const rows = await db
     .select({
       tokenId: refreshTokens.id,
       createdAt: refreshTokens.createdAt,
+      expiresAt: refreshTokens.expiresAt,
+      stationToken: refreshTokens.stationToken,
+      stationDays: refreshTokens.stationDays,
       userId: users.id,
       email: users.email,
       role: users.role,
@@ -155,23 +162,44 @@ export async function rotateRefreshToken(rawToken: string): Promise<{
     .limit(1);
   const row = rows[0];
   if (!row || !row.isActive) return null;
+
+  // A station session must stop when the organiser replaces or turns off the
+  // station link, even if the refresh token itself has not expired.
+  if (row.stationToken) {
+    const [cafe] = await db
+      .select({ token: cafes.stationToken, enabled: cafes.stationEnabled })
+      .from(cafes)
+      .limit(1);
+    if (!cafe?.enabled || cafe.token !== row.stationToken) {
+      await db.delete(refreshTokens).where(eq(refreshTokens.id, row.tokenId));
+      return null;
+    }
+  }
+
   const user = { id: row.userId, email: row.email, role: row.role, displayName: row.displayName };
 
   if (Date.now() - row.createdAt.getTime() < ROTATE_AFTER_MS) {
-    return { user, newToken: null };
+    return { user, newToken: null, expiresAt: row.expiresAt };
   }
 
-  // Rotate: issue a fresh token with a full lifetime, shorten the old one to
-  // the grace window, and clean up this user's expired tokens.
+  // Rotate: issue a fresh token with the same kind of lifetime, shorten the old
+  // one to the grace window, and clean up this user's expired tokens.
   const newToken = randomToken(32);
-  const expiresAt = new Date(Date.now() + env.REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000);
+  const days = row.stationDays ?? env.REFRESH_TOKEN_DAYS;
+  const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
   await db.batch([
-    db.insert(refreshTokens).values({ userId: row.userId, tokenHash: await hashToken(newToken), expiresAt }),
+    db.insert(refreshTokens).values({
+      userId: row.userId,
+      tokenHash: await hashToken(newToken),
+      expiresAt,
+      stationToken: row.stationToken ?? null,
+      stationDays: row.stationDays ?? null,
+    }),
     db
       .update(refreshTokens)
       .set({ expiresAt: new Date(Date.now() + ROTATE_GRACE_MS) })
       .where(eq(refreshTokens.id, row.tokenId)),
     db.delete(refreshTokens).where(and(eq(refreshTokens.userId, row.userId), lt(refreshTokens.expiresAt, new Date()))),
   ]);
-  return { user, newToken };
+  return { user, newToken, expiresAt };
 }

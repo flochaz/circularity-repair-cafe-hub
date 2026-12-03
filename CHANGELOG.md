@@ -35,6 +35,11 @@ Notable changes to the Repair Café Hub. Newest first.
   Cakemail accepted the test, its status and Cakemail id, or the reason it
   refused. A submission that Cakemail marks `rejected` or `error` is a failure,
   not a success.
+- **Volunteers can stay signed in at the station.** The volunteer station has a
+  **Keep me signed in on this device** tick box. On a personal phone it lasts
+  30 days, and the volunteer returns to the last repairer page. Leave it off on
+  a shared tablet. Replacing or turning off the station link signs those
+  sessions out.
 
 ## 1.14.0 (23 October 2026)
 

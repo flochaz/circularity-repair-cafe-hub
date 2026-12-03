@@ -247,6 +247,10 @@ export const refreshTokens = sqliteTable('refresh_tokens', {
   tokenHash: text('token_hash').notNull().unique(),
   expiresAt: timestamp('expires_at').notNull(),
   createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
+  /** The station link this session came from, or null for a password login. */
+  stationToken: text('station_token'),
+  /** How many days this station session may last: 1, or 30 for "remember me". */
+  stationDays: integer('station_days'),
 });
 
 export const passwordResetTokens = sqliteTable('password_reset_tokens', {

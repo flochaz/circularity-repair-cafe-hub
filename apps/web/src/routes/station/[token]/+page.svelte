@@ -6,6 +6,7 @@
   // The station is deliberately a list, not a remembered session: the next
   // volunteer picks their own name on the same device.
   import { onMount } from 'svelte';
+  import { get } from 'svelte/store';
   import { page } from '$app/stores';
   import { goto } from '$app/navigation';
   import { api, restoreSession } from '$lib/api';
@@ -21,15 +22,62 @@
   }
 
   $: token = $page.params.token ?? '';
+  $: switching = $page.url.searchParams.get('switch') === '1';
   let data: StationData | null = null;
   let loading = true;
   let error = '';
   let busyId = '';
+  /** Keep the session on this device, for a personal phone. */
+  let remember = false;
+  /** The volunteer already signed in on this device, if there is one. */
+  let existing: { id: string; displayName: string } | null = null;
+  let switching = false;
+
+  function readLocal(key: string): string {
+    try {
+      return localStorage.getItem(key) ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  function rememberedId(): string {
+    try {
+      return (JSON.parse(readLocal('hub.station.user')) as { id?: string } | null)?.id ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  function lastRepairerPath(): string {
+    const saved = readLocal('hub.station.lastPath');
+    return saved.startsWith('/repairer') ? saved : '/repairer';
+  }
+
+  function clearStationStorage(): void {
+    try {
+      for (const key of ['hub.station', 'hub.station.user', 'hub.station.remember', 'hub.station.lastPath']) {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      /* private mode */
+    }
+  }
 
   onMount(async () => {
     // Let a session left by the previous volunteer finish restoring first, so
     // it cannot land on top of the name chosen here.
     await restoreSession();
+    const state = get(auth);
+    if (state?.user.role === 'repairer') {
+      existing = { id: state.user.id, displayName: state.user.displayName };
+      // A volunteer who asked to stay signed in goes straight back to where
+      // they were. "Switch volunteer" sets ?switch=1, so it still shows the list.
+      if (!switching && readLocal('hub.station.remember') === '1' && rememberedId() === state.user.id) {
+        goto(lastRepairerPath(), { replaceState: true });
+        return;
+      }
+    }
     await load();
   });
 
@@ -40,11 +88,8 @@
       data = await api<StationData>(`/api/station/${encodeURIComponent(token)}`, { autoRefresh: false });
     } catch (err: any) {
       if (err?.status === 404) {
-        try {
-          localStorage.removeItem('hub.station');
-        } catch {
-          /* private mode */
-        }
+        clearStationStorage();
+        existing = null;
       }
       error =
         err?.status === 404
@@ -61,13 +106,17 @@
     try {
       const res = await api<{ accessToken: string; user: any }>(
         `/api/station/${encodeURIComponent(token)}/select`,
-        { method: 'POST', json: { userId: user.id }, autoRefresh: false },
+        { method: 'POST', json: { userId: user.id, remember }, autoRefresh: false },
       );
       auth.set({ accessToken: res.accessToken, user: res.user });
       // Remember where the station is, so the menu can offer "switch volunteer"
-      // without asking anyone to scan the code again.
+      // without asking anyone to scan the code again. The user and the remember
+      // flag are per browser, so a personal phone can come straight back.
       try {
         localStorage.setItem('hub.station', token);
+        localStorage.setItem('hub.station.user', JSON.stringify({ id: user.id, displayName: user.displayName }));
+        localStorage.setItem('hub.station.remember', remember ? '1' : '0');
+        localStorage.removeItem('hub.station.lastPath');
       } catch {
         /* private mode; the link still works */
       }
@@ -79,6 +128,10 @@
           : err?.message ?? tNow('Could not open the queue. Try again.');
       busyId = '';
     }
+  }
+
+  function continueExisting(): void {
+    goto(lastRepairerPath());
   }
 
   const today = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
@@ -111,6 +164,28 @@
 
       <h2 class="mt-6 text-lg font-semibold">{$t('Who are you?')}</h2>
       <p class="mt-1 text-sm text-slate-600">{$t('Tap your name to open the repair queue. No password needed.')}</p>
+
+      {#if existing}
+        <div class="mt-4 rounded-xl bg-brand-50 px-4 py-3 text-sm text-brand-900">
+          <p>{$t('You are already signed in as {name} on this device.', { name: existing.displayName })}</p>
+          <div class="mt-2 flex flex-wrap gap-2">
+            <button class="btn-primary btn-sm" type="button" on:click={continueExisting}>
+              {$t('Continue to the repair queue')}
+            </button>
+            <button class="btn-ghost btn-sm" type="button" on:click={() => (existing = null)}>
+              {$t('Choose another volunteer')}
+            </button>
+          </div>
+        </div>
+      {/if}
+
+      <label class="mt-4 flex items-start gap-2 text-sm text-slate-600">
+        <input type="checkbox" class="mt-0.5 h-4 w-4 rounded border-slate-300 text-brand-600" bind:checked={remember} />
+        <span>
+          {$t('Keep me signed in on this device')}
+          <span class="block text-xs text-slate-500">{$t('Leave this off on a shared tablet.')}</span>
+        </span>
+      </label>
 
       {#if loading}
         <p class="mt-5 text-slate-500">{$t('Loading…')}</p>

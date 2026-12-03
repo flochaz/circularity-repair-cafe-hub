@@ -1,7 +1,7 @@
 // The volunteer station: a shared link where a volunteer picks their name
 // instead of typing a password. See routes/station.ts.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { call, freshHub, setUpHub } from './helpers.js';
+import { call, freshHub, refreshCookie, setUpHub } from './helpers.js';
 
 beforeAll(freshHub);
 
@@ -96,6 +96,28 @@ describe('the volunteer station', () => {
     expect(signedIn.headers.get('set-cookie')).toContain('circ_refresh=');
   });
 
+  it('can keep the volunteer signed in on this device', async () => {
+    const endpoint = `${path.replace('/station/', '/api/station/')}/select`;
+    const remembered = await call(endpoint, { method: 'POST', json: { userId: ada.id, remember: true } });
+    expect(remembered.status).toBe(200);
+    expect(remembered.headers.get('set-cookie')?.toLowerCase()).toContain('max-age=2592000');
+
+    const oneDay = await call(endpoint, { method: 'POST', json: { userId: ada.id } });
+    expect(oneDay.status).toBe(200);
+    expect(oneDay.headers.get('set-cookie')?.toLowerCase()).toContain('max-age=86400');
+  });
+
+  it('keeps the station session length when it refreshes', async () => {
+    const endpoint = `${path.replace('/station/', '/api/station/')}/select`;
+    const selected = await call(endpoint, { method: 'POST', json: { userId: ada.id, remember: true } });
+    const cookie = refreshCookie(selected);
+    const refreshed = await call('/api/auth/refresh', { method: 'POST', cookie, json: {} });
+    expect(refreshed.status).toBe(200);
+    const maxAge = Number(/max-age=(\d+)/i.exec(refreshed.headers.get('set-cookie') ?? '')?.[1]);
+    expect(maxAge).toBeGreaterThan(2_500_000);
+    expect(maxAge).toBeLessThanOrEqual(2_592_000);
+  });
+
   it('draws a QR code for the link', async () => {
     const res = await call(`${path.replace('/station/', '/api/station/')}/qr.png`);
     expect(res.status).toBe(200);
@@ -105,12 +127,19 @@ describe('the volunteer station', () => {
     expect([...bytes.slice(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
   });
 
-  it('stops the old link when an admin makes a new one', async () => {
+  it('stops the old link and its sessions when an admin makes a new one', async () => {
+    const endpoint = `${path.replace('/station/', '/api/station/')}/select`;
+    const selected = await call(endpoint, { method: 'POST', json: { userId: ada.id, remember: true } });
+    const stationCookie = refreshCookie(selected);
+
     const fresh = await call('/api/admin/station-link/regenerate', { method: 'POST', token: admin, json: {} });
     expect(fresh.status).toBe(200);
     expect(fresh.body.path).not.toBe(path);
     expect((await call(path.replace('/station/', '/api/station/'))).status).toBe(404);
     expect((await call(fresh.body.path.replace('/station/', '/api/station/'))).status).toBe(200);
+
+    const refreshed = await call('/api/auth/refresh', { method: 'POST', cookie: stationCookie, json: {} });
+    expect(refreshed.status).toBe(401);
   });
 
   it('closes again when the admin turns it off', async () => {

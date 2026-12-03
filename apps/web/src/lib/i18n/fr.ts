@@ -669,4 +669,10 @@ export const fr: Record<string, string> = {
   'Could not load the volunteer list': 'Impossible de charger la liste des bénévoles',
   'Could not open the queue. Try again.': 'Impossible d’ouvrir la file. Réessayez.',
   'Switch volunteer': 'Changer de bénévole',
+  'Keep me signed in on this device': 'Rester connecté sur cet appareil',
+  'Leave this off on a shared tablet.': 'Laissez cette case décochée sur une tablette partagée.',
+  'You are already signed in as {name} on this device.':
+    'Vous êtes déjà connecté en tant que {name} sur cet appareil.',
+  'Continue to the repair queue': 'Continuer vers la file de réparation',
+  'Choose another volunteer': 'Choisir un autre bénévole',
 };

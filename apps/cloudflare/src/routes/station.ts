@@ -13,9 +13,9 @@
 //  act as one of the team, so it should be shared only with volunteers.
 // =============================================================================
 import type { App } from '../lib/router.js';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNotNull } from 'drizzle-orm';
 import { db } from '../db/index.js';
-import { cafes, events, users } from '../db/schema.js';
+import { cafes, events, refreshTokens, users } from '../db/schema.js';
 import { REFRESH_COOKIE } from '../lib/auth.js';
 import { audit } from '../utils/audit.js';
 import { randomToken } from '../utils/tokens.js';
@@ -31,6 +31,8 @@ interface Station {
 
 /** How long a station session lasts before the volunteer picks again. */
 const STATION_REFRESH_DAYS = 1;
+/** How long it lasts when the volunteer asks to stay signed in on this device. */
+const STATION_REMEMBER_DAYS = 30;
 
 /** The cafe's station link, made the first time an admin asks for it. */
 async function station(regenerate = false): Promise<Station | null> {
@@ -101,6 +103,11 @@ export async function stationRoutes(app: App): Promise<void> {
       return;
     }
     await db.update(cafes).set({ stationEnabled: body.enabled, updatedAt: new Date() }).where(eq(cafes.id, s.id));
+    // Turning the station off signs out every device that came through it. A
+    // password login is a different kind of session and is left alone.
+    if (!body.enabled) {
+      await db.delete(refreshTokens).where(isNotNull(refreshTokens.stationToken));
+    }
     await audit({
       request,
       actorId: me.sub,
@@ -123,6 +130,9 @@ export async function stationRoutes(app: App): Promise<void> {
         reply.code(404).send({ error: 'Cafe not initialized', code: 'cafe/missing' });
         return;
       }
+      // The old link must not leave old station sessions working. Users who
+      // signed in with a password are not affected.
+      await db.delete(refreshTokens).where(isNotNull(refreshTokens.stationToken));
       await audit({
         request,
         actorId: me.sub,
@@ -171,11 +181,16 @@ export async function stationRoutes(app: App): Promise<void> {
       });
       return;
     }
-    const userId = (request.body as { userId?: unknown } | undefined)?.userId;
+    const body = (request.body ?? {}) as { userId?: unknown; remember?: unknown };
+    const userId = body.userId;
     if (typeof userId !== 'string') {
       reply.code(400).send({ error: 'Choose a volunteer', code: 'validation/failed' });
       return;
     }
+    // A personal phone can stay signed in. A shared tablet should leave this
+    // off, so the next volunteer is not dropped into somebody else's queue.
+    const remember = body.remember === true;
+    const refreshDays = remember ? STATION_REMEMBER_DAYS : STATION_REFRESH_DAYS;
     const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
     // Only an active repairer. An admin uses the password sign-in, so this
     // link can never hand out an admin session.
@@ -190,13 +205,13 @@ export async function stationRoutes(app: App): Promise<void> {
 
     const tokens = await app.issueTokens(
       { id: user.id, email: user.email, role: user.role, displayName: user.displayName },
-      { refreshDays: STATION_REFRESH_DAYS },
+      { refreshDays, station: { token, days: refreshDays } },
     );
     reply.setCookie(REFRESH_COOKIE, tokens.refreshToken, {
       httpOnly: true,
       sameSite: 'lax',
       path: '/',
-      maxAge: 60 * 60 * 24 * STATION_REFRESH_DAYS,
+      maxAge: 60 * 60 * 24 * refreshDays,
     });
     await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
     await audit({
@@ -206,6 +221,7 @@ export async function stationRoutes(app: App): Promise<void> {
       action: 'auth.station_selected',
       entityType: 'user',
       entityId: user.id,
+      metadata: { remember },
     });
     reply.header('Cache-Control', 'no-store');
     return {
