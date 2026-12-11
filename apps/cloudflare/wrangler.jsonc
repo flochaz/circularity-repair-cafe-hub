@@ -73,6 +73,30 @@
         "TELEMETRY_DISABLED": "true",
         "UPDATE_CHECK_DISABLED": "false"
       }
+    },
+
+    // A second, independent hub hosted for La Colle-sur-Loup. It has its own
+    // Worker, D1 database and R2 bucket, so no data is ever shared.
+    //
+    // Deploy with:
+    //   pnpm lacollesurloup:deploy
+    // See FORK.md ("Hosting a second cafe") for the full runbook.
+    //
+    // The Worker name below creates the Worker on the first deploy. The D1
+    // database and R2 bucket must exist first: see FORK.md for the two
+    // `wrangler ... create` commands.
+    //
+    // Settings (TZ and the rest) go in the Cloudflare dashboard for this
+    // Worker, like the main hub. `keep_vars` at the top of this file stops
+    // a deploy from wiping them. Use a separate Cloudflare account and a
+    // scoped API token, or set CLOUDFLARE_ACCOUNT_ID for the command.
+    "lacollesurloup": {
+      "name": "repair-cafe-hub-lacollesurloup",
+      "d1_databases": [{ "binding": "DB", "database_name": "repair-cafe-hub-lacollesurloup" }],
+      "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "repair-cafe-hub-lacollesurloup-uploads" }],
+      "vars": {
+        "TZ": "Europe/Paris"
+      }
     }
   }
 }

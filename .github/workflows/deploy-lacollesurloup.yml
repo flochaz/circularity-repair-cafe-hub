@@ -1,0 +1,51 @@
+# Deploy the second, independent hub for La Colle-sur-Loup on demand.
+#
+# This is deliberately manual: the partner cafe's updates are promoted when you
+# choose, not on every push to main. The main hub still deploys with
+# deploy.yml, so the two hubs have independent update timing.
+#
+# Set this up once, in this repository:
+#   Settings -> Environments -> New environment -> lacollesurloup
+#   Environment secrets:
+#     CLOUDFLARE_API_TOKEN   scoped to the partner's account:
+#                              Account -> Workers Scripts: Edit
+#                              Account -> D1: Edit
+#                              Account -> Workers R2 Storage: Edit
+#                              Account -> Account Settings: Read
+#     CLOUDFLARE_ACCOUNT_ID  the partner's Cloudflare account id
+# Optionally add required reviewers to the environment.
+#
+# The D1 database and R2 bucket must exist before the first run of this
+# workflow. Create them once, as described in FORK.md, "Hosting a second cafe".
+name: Deploy La Colle-sur-Loup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-lacollesurloup
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: lacollesurloup
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Tests
+        run: pnpm cf:test
+      - name: Deploy to Cloudflare Workers
+        run: pnpm lacollesurloup:deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

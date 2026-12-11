@@ -18,6 +18,7 @@
     "dev:web": "pnpm --filter @circularity/web dev",
     "cf:dev": "pnpm --filter @circularity/cloudflare run build:web && pnpm --filter @circularity/cloudflare exec wrangler dev",
     "cf:deploy": "pnpm --filter @circularity/cloudflare run deploy",
+    "lacollesurloup:deploy": "pnpm --filter @circularity/cloudflare run deploy:lacollesurloup",
     "demo:deploy": "pnpm --filter @circularity/cloudflare run deploy:demo",
     "cf:test": "pnpm --filter @circularity/shared build && pnpm --filter @circularity/web exec svelte-kit sync && pnpm --filter @circularity/cloudflare test"
   },
