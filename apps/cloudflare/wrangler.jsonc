@@ -93,7 +93,13 @@
     "lacollesurloup": {
       "name": "repair-cafe-hub-lacollesurloup",
       "d1_databases": [{ "binding": "DB", "database_name": "repair-cafe-hub-lacollesurloup" }],
-      "r2_buckets": [{ "binding": "UPLOADS", "bucket_name": "repair-cafe-hub-lacollesurloup-uploads" }],
+      "r2_buckets": [
+        {
+          "binding": "UPLOADS",
+          "bucket_name": "repair-cafe-hub-lacollesurloup-uploads",
+          "jurisdiction": "eu"
+        }
+      ],
       "vars": {
         "TZ": "Europe/Paris"
       }
