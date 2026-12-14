@@ -100,7 +100,10 @@ export async function preRegistrationPublicRoutes(app: App): Promise<void> {
     let customerContact = features.enableContactField ? data.customerContact?.trim() || null : null;
     let customerEmail = features.enableContactField ? data.customerEmail?.trim().toLowerCase() || null : null;
     let customerPostalCode = features.enableContactField ? data.customerPostalCode?.trim() || null : null;
-    let customerCity = features.enableContactField ? data.customerCity?.trim() || null : null;
+    // The city is asked even when the optional contact fields are switched
+    // off: it is the one detail the statistics need.
+    let customerCity = data.customerCity?.trim() || null;
+    let referralSource = data.referralSource ?? null;
     let gdprConsent = data.gdprConsent === true;
     let newsletterOptIn = data.newsletterOptIn === true;
     let newsletterEmail = data.newsletterEmail?.trim().toLowerCase() || null;
@@ -112,6 +115,7 @@ export async function preRegistrationPublicRoutes(app: App): Promise<void> {
           customerEmail: preRegistrations.customerEmail,
           customerPostalCode: preRegistrations.customerPostalCode,
           customerCity: preRegistrations.customerCity,
+          referralSource: preRegistrations.referralSource,
           gdprConsent: preRegistrations.gdprConsent,
           newsletterOptIn: preRegistrations.newsletterOptIn,
           newsletterEmail: preRegistrations.newsletterEmail,
@@ -134,6 +138,7 @@ export async function preRegistrationPublicRoutes(app: App): Promise<void> {
         customerEmail = known.customerEmail;
         customerPostalCode = known.customerPostalCode;
         customerCity = known.customerCity;
+        referralSource = data.referralSource ?? known.referralSource;
         gdprConsent = known.gdprConsent;
         // The newsletter choice is per item. Only inherit it when the caller
         // sent no choice at all.
@@ -164,11 +169,13 @@ export async function preRegistrationPublicRoutes(app: App): Promise<void> {
         customerEmail,
         customerPostalCode,
         customerCity,
+        referralSource,
         customerToken,
         itemDescription: data.itemDescription,
         itemCategoryId: data.itemCategoryId ?? null,
         co2FactorId: data.co2FactorId ?? null,
         itemBrand: data.itemBrand ?? null,
+        purchaseYear: data.purchaseYear ?? null,
         faultDescription: data.faultDescription,
         gdprConsent,
         newsletterOptIn,
@@ -590,7 +597,7 @@ export async function preRegistrationStaffRoutes(app: App): Promise<void> {
       });
       return;
     }
-    const job = await checkInPreRegistration(pre);
+    const job = await checkInPreRegistration(pre, new Date(), me.sub);
     if (!job) {
       reply.code(409).send({ error: 'This item has already been checked in', code: 'preregistration/not_open' });
       return;

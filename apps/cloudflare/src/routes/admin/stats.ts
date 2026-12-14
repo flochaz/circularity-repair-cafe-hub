@@ -309,12 +309,14 @@ export async function adminStatsRoutes(app: App): Promise<void> {
           AS finished_later,
         u.display_name AS repairer_name,
         u2.display_name AS repairer2_name,
+        creator.display_name AS created_by_name,
         sc.name AS category_name,
         sc.icon AS category_icon,
         sc.colour AS category_colour
       FROM repair_jobs rj
       LEFT JOIN users u ON u.id = rj.repairer_id
       LEFT JOIN users u2 ON u2.id = rj.repairer2_id
+      LEFT JOIN users creator ON creator.id = rj.created_by_id
       LEFT JOIN skill_categories sc ON sc.id = rj.item_category_id
       WHERE rj.event_id = ${id}
       ORDER BY rj.created_at
@@ -382,10 +384,66 @@ export async function adminStatsRoutes(app: App): Promise<void> {
         finishedLater: Number(r.finished_later) === 1,
         repairerName: r.repairer_name,
         repairer2Name: r.repairer2_name,
+        createdByName: r.created_by_name,
         categoryName: r.category_name,
         categoryIcon: r.category_icon,
         categoryColour: r.category_colour,
       })),
+    };
+  });
+
+  // ── Where visitors live, and how they heard about us ───────────────
+  // Grouped loosely: the city is free text, so "Nice" and " nice " are one
+  // row. Answers with no value are counted separately rather than hidden.
+  app.get('/api/admin/stats/audience', async (request) => {
+    const range = parseRange((request.query as { range?: string }).range);
+    const filter = rangeFilter(range, 'e.date');
+
+    const cityRows = await execute(sql`
+      SELECT
+        MIN(TRIM(rj.customer_city)) AS city,
+        COUNT(*) AS count
+      FROM repair_jobs rj
+      JOIN events e ON e.id = rj.event_id
+      WHERE e.status IN ('completed','active') ${filter}
+        AND rj.customer_city IS NOT NULL
+        AND TRIM(rj.customer_city) <> ''
+      GROUP BY LOWER(TRIM(rj.customer_city))
+      ORDER BY count DESC, city
+      LIMIT 30
+    `);
+
+    const sourceRows = await execute(sql`
+      SELECT
+        rj.referral_source AS source,
+        COUNT(*) AS count
+      FROM repair_jobs rj
+      JOIN events e ON e.id = rj.event_id
+      WHERE e.status IN ('completed','active') ${filter}
+        AND rj.referral_source IS NOT NULL
+        AND TRIM(rj.referral_source) <> ''
+      GROUP BY rj.referral_source
+      ORDER BY count DESC
+    `);
+
+    const totalsRows = await execute(sql`
+      SELECT
+        COUNT(*) AS total,
+        COUNT(*) FILTER (WHERE rj.customer_city IS NULL OR TRIM(rj.customer_city) = '') AS missing_city,
+        COUNT(*) FILTER (WHERE rj.referral_source IS NULL OR TRIM(rj.referral_source) = '') AS missing_source
+      FROM repair_jobs rj
+      JOIN events e ON e.id = rj.event_id
+      WHERE e.status IN ('completed','active') ${filter}
+    `);
+    const t: any = totalsRows.rows[0] ?? {};
+
+    return {
+      range,
+      total: Number(t.total ?? 0),
+      missingCity: Number(t.missing_city ?? 0),
+      missingSource: Number(t.missing_source ?? 0),
+      cities: cityRows.rows.map((r: any) => ({ city: r.city, count: Number(r.count ?? 0) })),
+      sources: sourceRows.rows.map((r: any) => ({ source: r.source, count: Number(r.count ?? 0) })),
     };
   });
 }

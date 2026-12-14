@@ -8,6 +8,14 @@
   import PatBadge from '$lib/components/PatBadge.svelte';
   import CardNumber from '$lib/components/CardNumber.svelte';
   import { ArrowLeft } from 'lucide-svelte';
+  import {
+    EARLIEST_PURCHASE_YEAR,
+    MAX_PURCHASE_YEAR,
+    REFERRAL_SOURCES,
+    REFERRAL_SOURCE_LABELS,
+    REPAIR_DIFFICULTIES,
+    REPAIR_DIFFICULTY_LABELS,
+  } from '@circularity/shared';
 
   $: id = $page.params.id;
   let detail: any = null;
@@ -39,6 +47,9 @@
     customerEmail: '',
     customerPostalCode: '',
     customerCity: '',
+    referralSource: '',
+    purchaseYear: '' as string | number,
+    repairDifficulty: '',
     outcomeNotes: '',
     partsUsed: '',
     environmentalSavingKg: '' as string | number,
@@ -72,6 +83,9 @@
       customerEmail: detail.job.customerEmail ?? '',
       customerPostalCode: detail.job.customerPostalCode ?? '',
       customerCity: detail.job.customerCity ?? '',
+      referralSource: detail.job.referralSource ?? '',
+      purchaseYear: detail.job.purchaseYear ?? '',
+      repairDifficulty: detail.job.repairDifficulty ?? '',
       outcomeNotes: detail.job.outcomeNotes ?? '',
       partsUsed: detail.job.partsUsed ?? '',
       environmentalSavingKg: detail.job.environmentalSavingKg ?? '',
@@ -104,6 +118,12 @@
           customerEmail: form.customerEmail || null,
           customerPostalCode: form.customerPostalCode || null,
           customerCity: form.customerCity || null,
+          referralSource: form.referralSource || null,
+          purchaseYear:
+            form.purchaseYear === '' || form.purchaseYear === null || form.purchaseYear === undefined
+              ? null
+              : Number(form.purchaseYear),
+          repairDifficulty: form.repairDifficulty || null,
           outcomeNotes: form.outcomeNotes || null,
           partsUsed: form.partsUsed || null,
           environmentalSavingKg: form.environmentalSavingKg === '' ? null : Number(form.environmentalSavingKg),
@@ -309,6 +329,30 @@
       <div><label class="label" for="ce">Email</label><input id="ce" class="input" type="email" bind:value={form.customerEmail} /></div>
       <div><label class="label" for="cpz">Postal code</label><input id="cpz" class="input" maxlength="20" bind:value={form.customerPostalCode} /></div>
       <div><label class="label" for="ccity">City</label><input id="ccity" class="input" maxlength="100" bind:value={form.customerCity} /></div>
+      <div class="sm:col-span-2">
+        <label class="label" for="cref">How they heard about us</label>
+        <select id="cref" class="input" bind:value={form.referralSource}>
+          <option value="">Not recorded</option>
+          {#each REFERRAL_SOURCES as source}
+            <option value={source}>{REFERRAL_SOURCE_LABELS[source]}</option>
+          {/each}
+        </select>
+      </div>
+    </div>
+    <div class="grid sm:grid-cols-2 gap-3">
+      <div>
+        <label class="label" for="cyear">Approximate year of purchase</label>
+        <input id="cyear" class="input" type="number" inputmode="numeric" min={EARLIEST_PURCHASE_YEAR} max={MAX_PURCHASE_YEAR} bind:value={form.purchaseYear} />
+      </div>
+      <div>
+        <label class="label" for="cdiff">Difficulty of repair</label>
+        <select id="cdiff" class="input" bind:value={form.repairDifficulty}>
+          <option value="">Not recorded</option>
+          {#each REPAIR_DIFFICULTIES as d}
+            <option value={d}>{REPAIR_DIFFICULTY_LABELS[d]}</option>
+          {/each}
+        </select>
+      </div>
     </div>
     <div><label class="label" for="on">Repair notes</label><textarea id="on" class="input" rows="3" bind:value={form.outcomeNotes}></textarea></div>
     <div class="grid sm:grid-cols-2 gap-3">

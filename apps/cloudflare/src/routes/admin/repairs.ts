@@ -54,6 +54,7 @@ async function repairExportRows(q: RepairQuery) {
   const whereExpr = conditions.length > 0 ? and(...conditions) : undefined;
   const patTester = alias(users, 'pat_tester');
   const repairer2 = alias(users, 'repairer2');
+  const creator = alias(users, 'creator');
   const rows = await db
     .select({
       jobNumber: repairJobs.jobNumber,
@@ -64,13 +65,17 @@ async function repairExportRows(q: RepairQuery) {
       customerEmail: repairJobs.customerEmail,
       customerPostalCode: repairJobs.customerPostalCode,
       customerCity: repairJobs.customerCity,
+      referralSource: repairJobs.referralSource,
       itemDescription: repairJobs.itemDescription,
       category: skillCategories.name,
       brand: repairJobs.itemBrand,
+      purchaseYear: repairJobs.purchaseYear,
       weightKg: repairJobs.weightKg,
       isFirstVisit: repairJobs.isFirstVisit,
       fault: repairJobs.faultDescription,
       status: repairJobs.status,
+      repairDifficulty: repairJobs.repairDifficulty,
+      createdBy: creator.displayName,
       cardNumber: repairJobs.cardNumber,
       donationAmount: repairJobs.donationAmount,
       repairer: users.displayName,
@@ -91,10 +96,11 @@ async function repairExportRows(q: RepairQuery) {
     .leftJoin(users, eq(users.id, repairJobs.repairerId))
     .leftJoin(repairer2, eq(repairer2.id, repairJobs.repairer2Id))
     .leftJoin(patTester, eq(patTester.id, repairJobs.patTestedBy))
+    .leftJoin(creator, eq(creator.id, repairJobs.createdById))
     .where(whereExpr as any)
     .orderBy(desc(repairJobs.createdAt));
 
-  const headers = ['jobNumber', 'cardNumber', 'donationAmount', 'eventDate', 'eventName', 'customerName', 'customerContact', 'customerEmail', 'customerPostalCode', 'customerCity', 'itemDescription', 'category', 'brand', 'weightKg', 'isFirstVisit', 'fault', 'status', 'repairer', 'repairer2', 'outcomeNotes', 'satisfaction', 'satisfactionComment', 'environmentalSavingKg', 'createdAt', 'completedAt'];
+  const headers = ['jobNumber', 'cardNumber', 'donationAmount', 'eventDate', 'eventName', 'customerName', 'customerContact', 'customerEmail', 'customerPostalCode', 'customerCity', 'referralSource', 'itemDescription', 'category', 'brand', 'purchaseYear', 'weightKg', 'isFirstVisit', 'fault', 'status', 'repairDifficulty', 'createdBy', 'repairer', 'repairer2', 'outcomeNotes', 'satisfaction', 'satisfactionComment', 'environmentalSavingKg', 'createdAt', 'completedAt'];
   // The PAT columns only appear while the cafe does PAT tests, so the file
   // is the same as before for everyone else.
   if ((await cafeFeatures()).patTestingEnabled) headers.push('patResult', 'patTestedAt', 'patTestedBy');
@@ -108,7 +114,7 @@ async function repairExportRows(q: RepairQuery) {
   return { rows: cleanRows, headers };
 }
 
-const EXPORT_NUMERIC = new Set(['cardNumber', 'donationAmount', 'weightKg', 'environmentalSavingKg']);
+const EXPORT_NUMERIC = new Set(['cardNumber', 'purchaseYear', 'donationAmount', 'weightKg', 'environmentalSavingKg']);
 
 export async function adminRepairsRoutes(app: App): Promise<void> {
   app.get('/api/admin/repairs', async (request) => {
@@ -248,7 +254,7 @@ export async function adminRepairsRoutes(app: App): Promise<void> {
       }
     }
     const update: any = { updatedAt: new Date() };
-    for (const k of ['status', 'repairerId', 'repairer2Id', 'outcomeNotes', 'partsUsed', 'customerName', 'customerContact', 'customerEmail', 'customerPostalCode', 'customerCity', 'itemDescription', 'faultDescription', 'itemCategoryId', 'itemBrand', 'isFirstVisit', 'satisfaction', 'satisfactionComment', 'cardNumber']) {
+    for (const k of ['status', 'repairerId', 'repairer2Id', 'outcomeNotes', 'partsUsed', 'customerName', 'customerContact', 'customerEmail', 'customerPostalCode', 'customerCity', 'referralSource', 'itemDescription', 'faultDescription', 'itemCategoryId', 'itemBrand', 'purchaseYear', 'isFirstVisit', 'repairDifficulty', 'satisfaction', 'satisfactionComment', 'cardNumber']) {
       if ((data as any)[k] !== undefined) update[k] = (data as any)[k];
     }
     if (data.environmentalSavingKg !== undefined) {
@@ -438,9 +444,9 @@ export async function adminRepairsRoutes(app: App): Promise<void> {
     const today = localToday();
     const now = Date.now();
     const result = await db.run(sql`
-      UPDATE repair_jobs SET customer_name = NULL, customer_contact = NULL, customer_email = NULL, newsletter_email = NULL, satisfaction_comment = NULL, updated_at = ${now}
+      UPDATE repair_jobs SET customer_name = NULL, customer_contact = NULL, customer_email = NULL, newsletter_email = NULL, satisfaction_comment = NULL, customer_postal_code = NULL, customer_city = NULL, updated_at = ${now}
       WHERE data_retention_date IS NOT NULL AND data_retention_date < ${today}
-      AND (customer_name IS NOT NULL OR customer_contact IS NOT NULL OR customer_email IS NOT NULL OR newsletter_email IS NOT NULL OR satisfaction_comment IS NOT NULL)
+      AND (customer_name IS NOT NULL OR customer_contact IS NOT NULL OR customer_email IS NOT NULL OR newsletter_email IS NOT NULL OR satisfaction_comment IS NOT NULL OR customer_postal_code IS NOT NULL OR customer_city IS NOT NULL)
     `);
     const linuxResult = await db.run(sql`
       UPDATE linux_installs SET customer_name = NULL, customer_contact = NULL, updated_at = ${now}
@@ -449,9 +455,9 @@ export async function adminRepairsRoutes(app: App): Promise<void> {
     `);
     // Items told to us before a session hold the same details, so they go too.
     const preResult = await db.run(sql`
-      UPDATE pre_registrations SET customer_name = NULL, customer_contact = NULL, customer_email = NULL, newsletter_email = NULL, updated_at = ${now}
+      UPDATE pre_registrations SET customer_name = NULL, customer_contact = NULL, customer_email = NULL, newsletter_email = NULL, customer_postal_code = NULL, customer_city = NULL, updated_at = ${now}
       WHERE data_retention_date IS NOT NULL AND data_retention_date < ${today}
-      AND (customer_name IS NOT NULL OR customer_contact IS NOT NULL OR customer_email IS NOT NULL OR newsletter_email IS NOT NULL)
+      AND (customer_name IS NOT NULL OR customer_contact IS NOT NULL OR customer_email IS NOT NULL OR newsletter_email IS NOT NULL OR customer_postal_code IS NOT NULL OR customer_city IS NOT NULL)
     `);
     const repairs = result.meta?.changes ?? 0;
     const linuxInstalls = linuxResult.meta?.changes ?? 0;

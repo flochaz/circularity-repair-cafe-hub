@@ -24,7 +24,17 @@
   import PatBadge from '$lib/components/PatBadge.svelte';
   import CardNumber from '$lib/components/CardNumber.svelte';
   import { clockTime, firstName, minutesBetween, statusLabel, formatDuration } from '$lib/staff/queue';
-  import { PAT_RESULTS, type PatResult } from '@circularity/shared';
+  import {
+    EARLIEST_PURCHASE_YEAR,
+    MAX_PURCHASE_YEAR,
+    PAT_RESULTS,
+    REFERRAL_SOURCES,
+    REFERRAL_SOURCE_LABELS,
+    REPAIR_DIFFICULTIES,
+    REPAIR_DIFFICULTY_LABELS,
+    type PatResult,
+    type RepairDifficulty,
+  } from '@circularity/shared';
   import { ArrowLeft, Camera as CameraIcon, CheckCircle2, ChevronDown, NotebookPen, Package, Pencil, RotateCcw, User, UserX, XCircle, Zap } from 'lucide-svelte';
   import { t, tNow } from '$lib/i18n';
 
@@ -79,6 +89,8 @@
   let outcome: Outcome | null = null;
   let outcomeNotes = '';
   let partsUsed = '';
+  /** The repairer's verdict on how hard it was. Empty means not answered. */
+  let repairDifficulty: '' | RepairDifficulty = '';
   let savings: number | string = '';
   /** What kind of thing it is, which is what the carbon figure comes from. */
   let co2FactorId: string | null = null;
@@ -128,6 +140,9 @@
     customerEmail: '',
     customerPostalCode: '',
     customerCity: '',
+    referralSource: '',
+    purchaseYear: '' as string | number,
+    repairDifficulty: '',
     cardNumber: '' as string | number,
     weightKg: '' as string | number,
     firstVisit: '' as '' | 'yes' | 'no',
@@ -176,6 +191,7 @@
       loadError = '';
       if (detail.job.outcomeNotes) outcomeNotes = detail.job.outcomeNotes;
       if (detail.job.partsUsed) partsUsed = detail.job.partsUsed;
+      repairDifficulty = detail.job.repairDifficulty ?? '';
       if (detail.job.environmentalSavingKg) savings = detail.job.environmentalSavingKg;
       co2FactorId = detail.job.co2FactorId ?? null;
       assignId = detail.job.repairerId ?? '';
@@ -272,6 +288,9 @@
       customerEmail: detail.job.customerEmail ?? '',
       customerPostalCode: detail.job.customerPostalCode ?? '',
       customerCity: detail.job.customerCity ?? '',
+      referralSource: detail.job.referralSource ?? '',
+      purchaseYear: detail.job.purchaseYear ?? '',
+      repairDifficulty: detail.job.repairDifficulty ?? '',
       cardNumber: detail.job.cardNumber ?? '',
       weightKg: detail.job.weightKg ?? '',
       firstVisit: detail.job.isFirstVisit === true ? 'yes' : detail.job.isFirstVisit === false ? 'no' : '',
@@ -315,6 +334,16 @@
       editError = tNow('Please check the weight');
       return;
     }
+    const rawYear = edit.purchaseYear;
+    const purchaseYear =
+      rawYear === '' || rawYear === null || rawYear === undefined ? null : Number(rawYear);
+    if (
+      purchaseYear !== null &&
+      (!Number.isInteger(purchaseYear) || purchaseYear < EARLIEST_PURCHASE_YEAR || purchaseYear > MAX_PURCHASE_YEAR)
+    ) {
+      editError = tNow('Please check the year of purchase');
+      return;
+    }
     editBusy = true;
     try {
       await api(`/api/repairer/jobs/${id}`, {
@@ -329,6 +358,9 @@
           customerEmail: email || null,
           customerPostalCode: edit.customerPostalCode.trim() || null,
           customerCity: edit.customerCity.trim() || null,
+          referralSource: edit.referralSource || null,
+          purchaseYear,
+          repairDifficulty: edit.repairDifficulty || null,
           cardNumber,
           weightKg,
           isFirstVisit: edit.firstVisit === 'yes' ? true : edit.firstVisit === 'no' ? false : null,
@@ -359,6 +391,7 @@
           partsUsed: partsUsed.trim() || null,
           environmentalSavingKg: savings === '' || savings === null ? null : Number(savings),
           co2FactorId,
+          repairDifficulty: repairDifficulty || null,
           pat: patNeeded && patChoice ? { result: patChoice, notes: patNotes.trim() || null } : undefined,
         },
       });
@@ -525,6 +558,9 @@
               {#if detail.category?.name}<span class="font-medium" style="color: {detail.category.colour}">{detail.category.name}</span>{/if}
               {#if detail.job.itemBrand}{detail.category?.name ? ' · ' : ''}{detail.job.itemBrand}{/if}
             </p>
+            {#if detail.job.purchaseYear}
+              <p class="text-slate-500 text-sm mt-0.5">{$t('Bought around {year}', { year: detail.job.purchaseYear })}</p>
+            {/if}
           </div>
           <div class="flex flex-col items-end gap-1 shrink-0">
             <span class="badge badge-{detail.job.status}">{statusLabel(detail.job.status)}</span>
@@ -605,10 +641,32 @@
               <input id="edit-brand" class="input" maxlength="100" bind:value={edit.itemBrand} />
             </div>
             <div>
+              <label class="label" for="edit-year">{$t('Approximate year of purchase')} <span class="font-normal text-slate-400">{$t('(optional)')}</span></label>
+              <input
+                id="edit-year"
+                class="input"
+                type="number"
+                inputmode="numeric"
+                min={EARLIEST_PURCHASE_YEAR}
+                max={MAX_PURCHASE_YEAR}
+                placeholder={$t('e.g. 2015')}
+                bind:value={edit.purchaseYear}
+              />
+            </div>
+            <div>
               <label class="label" for="edit-cat">{$t('Category')} <span class="font-normal text-slate-400">{$t('(optional)')}</span></label>
               <select id="edit-cat" class="input" bind:value={edit.itemCategoryId}>
                 <option value="">{$t('No category')}</option>
                 {#each editCategoryOptions as c (c.id)}<option value={c.id}>{$t(c.name)}</option>{/each}
+              </select>
+            </div>
+            <div>
+              <label class="label" for="edit-diff">{$t('Difficulty of repair')} <span class="font-normal text-slate-400">{$t('(optional)')}</span></label>
+              <select id="edit-diff" class="input" bind:value={edit.repairDifficulty}>
+                <option value="">{$t('Not answered')}</option>
+                {#each REPAIR_DIFFICULTIES as d}
+                  <option value={d}>{$t(REPAIR_DIFFICULTY_LABELS[d])}</option>
+                {/each}
               </select>
             </div>
           </div>
@@ -638,6 +696,15 @@
               <div>
                 <label class="label" for="edit-city">{$t('City')} <span class="font-normal text-slate-400">{$t('(optional)')}</span></label>
                 <input id="edit-city" class="input" maxlength="100" bind:value={edit.customerCity} />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="label" for="edit-referral">{$t('How did you hear about us?')} <span class="font-normal text-slate-400">{$t('(optional)')}</span></label>
+                <select id="edit-referral" class="input" bind:value={edit.referralSource}>
+                  <option value="">{$t('Choose an answer')}</option>
+                  {#each REFERRAL_SOURCES as source}
+                    <option value={source}>{$t(REFERRAL_SOURCE_LABELS[source])}</option>
+                  {/each}
+                </select>
               </div>
               {#if $cafe?.cardNumbersEnabled || (edit.cardNumber !== '' && edit.cardNumber !== null)}
                 <div>
@@ -799,6 +866,25 @@
             {/each}
           </div>
 
+          <div>
+            <p class="label">{$t('How hard was the repair?')} <span class="font-normal text-slate-400">{$t('(optional)')}</span></p>
+            <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label={$t('Difficulty of repair')}>
+              {#each REPAIR_DIFFICULTIES as d}
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={repairDifficulty === d}
+                  class="rounded-lg px-2 py-2 text-sm font-medium ring-1 transition {repairDifficulty === d
+                    ? 'ring-2 ring-brand-600 bg-brand-50 text-brand-900'
+                    : 'ring-slate-200 bg-white hover:bg-slate-50 text-slate-700'}"
+                  on:click={() => (repairDifficulty = repairDifficulty === d ? '' : d)}
+                >
+                  {$t(REPAIR_DIFFICULTY_LABELS[d])}
+                </button>
+              {/each}
+            </div>
+          </div>
+
           {#if pat}
             <div class="rounded-xl ring-1 {patNeeded ? 'ring-amber-200 bg-amber-50/60' : 'ring-slate-200'} p-4 space-y-3">
               <label class="flex items-start gap-3 text-sm cursor-pointer">
@@ -921,6 +1007,7 @@
           <h2 class="font-semibold">{statusLabel(detail.job.status)}{#if detail.job.completedAt} {$t('at {time}', { time: clockTime(detail.job.completedAt) })}{/if}</h2>
           {#if detail.job.outcomeNotes}<p class="text-sm text-slate-700 whitespace-pre-line">{detail.job.outcomeNotes}</p>{/if}
           {#if detail.job.partsUsed}<p class="text-sm"><span class="text-slate-500">{$t('Parts:')}</span> {detail.job.partsUsed}</p>{/if}
+          {#if detail.job.repairDifficulty}<p class="text-sm"><span class="text-slate-500">{$t('Difficulty:')}</span> {$t(REPAIR_DIFFICULTY_LABELS[detail.job.repairDifficulty])}</p>{/if}
           {#if detail.job.co2SavingKg && Number(detail.job.co2SavingKg) > 0}<p class="text-sm"><span class="text-slate-500">{$t('Carbon saved:')}</span> {Number(detail.job.co2SavingKg)} kg</p>{/if}
           {#if pat?.result}
             <p class="text-sm flex items-center gap-2 flex-wrap"><PatBadge result={pat.result} /> <span class="text-slate-600">{#if pat.testedByName}{$t('by {name}', { name: pat.testedByName })} {/if}{#if pat.testedAt}{$t('at {time}', { time: clockTime(pat.testedAt) })}{/if}</span></p>

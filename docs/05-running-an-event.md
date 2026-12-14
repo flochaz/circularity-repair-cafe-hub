@@ -72,11 +72,13 @@ four steps:
 
 1. **Welcome screen** — confirms the event details, name of your cafe,
    venue, date.
-2. **Personal details** — name (required), optional contact (only shown
-   if you've enabled the contact field in Settings → Check-in &
-   preferences), and a **GDPR consent tickbox**.
+2. **Personal details** — name (required), **city (required)**, how they
+   heard about you, optional contact (only shown if you've enabled the
+   contact field in Settings → Check-in & preferences), and a **GDPR
+   consent tickbox**.
 3. **Item details** — what the item is, what's wrong, brand (optional),
-   skill category (optional but very helpful for grouping).
+   approximate **year of purchase** (optional), skill category (optional
+   but very helpful for grouping).
 4. **Photo** — they take a "before" photo with their phone camera. If
    you've ticked **Allow customers to skip the "before" photo step** in
    Settings, they get a Skip button.
@@ -117,6 +119,10 @@ When they're done, they pick one of four outcomes:
 
 They can also upload a "during" or "after" photo from the job page —
 useful for documenting the work or for stats reporting.
+
+Before saving the outcome, the repairer can also say how hard the repair
+was: **Easy to repair**, **Medium** or **Difficult**. It is optional, and
+can be corrected later from **Edit details** or the admin repair page.
 
 ### An item comes back for a part
 
@@ -186,8 +192,11 @@ truth.
 
 ### 3. Eyeball the numbers
 
-Pop over to `/admin/stats` and filter to today's date. Total jobs,
+Pop over to `/admin/stats` and filter to the period you need. Total jobs,
 completion rate, top repairers, environmental savings — useful both for
 your own morale and for any funder / council report you have to write.
+The same page shows **Where visitors live** and **How they heard about us**,
+and the session report's **All repairs** table has an **Entered by** column:
+the volunteer who put the form in, or "Visitor" for a self check-in.
 See [Reports & GDPR](./06-reports-and-gdpr.md) for the full reporting
 guide.

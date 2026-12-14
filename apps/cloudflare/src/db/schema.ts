@@ -32,6 +32,7 @@ import {
   unique,
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
+import { REFERRAL_SOURCES, REPAIR_DIFFICULTIES } from '@circularity/shared';
 
 // ── Column helpers ───────────────────────────────────────────────────────────
 
@@ -469,19 +470,27 @@ export const repairJobs = sqliteTable(
     /** Optional address, kept with the visitor's other details. */
     customerPostalCode: text('customer_postal_code'),
     customerCity: text('customer_city'),
+    /** How the visitor heard about the cafe. See REFERRAL_SOURCES. */
+    referralSource: text('referral_source', { enum: REFERRAL_SOURCES }),
     customerToken: text('customer_token'),
     /** Whether this is the visitor's first time at the cafe. Optional. */
     isFirstVisit: bool('is_first_visit'),
     itemDescription: text('item_description').notNull(),
     itemCategoryId: uuid('item_category_id').references(() => skillCategories.id),
     itemBrand: text('item_brand'),
+    /** The approximate year the item was bought. Optional. */
+    purchaseYear: integer('purchase_year'),
     /** How heavy the item is, in kilograms. Optional; used for waste reports. */
     weightKg: numeric('weight_kg', 3),
     faultDescription: text('fault_description').notNull(),
     status: text('status', { enum: REPAIR_STATUSES }).notNull().default('waiting'),
+    /** How hard the repairer found it. Optional. See REPAIR_DIFFICULTIES. */
+    repairDifficulty: text('repair_difficulty', { enum: REPAIR_DIFFICULTIES }),
     repairerId: uuid('repairer_id').references(() => users.id),
     /** An optional second volunteer on the same item. Never set without a primary. */
     repairer2Id: uuid('repairer2_id').references(() => users.id),
+    /** The staff member who entered the form; null for a visitor self check-in. */
+    createdById: uuid('created_by_id').references(() => users.id, { onDelete: 'set null' }),
     acceptedAt: timestamp('accepted_at'),
     completedAt: timestamp('completed_at'),
     outcomeNotes: text('outcome_notes'),
@@ -516,6 +525,7 @@ export const repairJobs = sqliteTable(
     index('idx_repair_jobs_status').on(t.status),
     index('idx_repair_jobs_repairer_id').on(t.repairerId),
     index('idx_repair_jobs_repairer2_id').on(t.repairer2Id),
+    index('idx_repair_jobs_created_by_id').on(t.createdById),
     index('idx_repair_jobs_created_at').on(t.createdAt),
     index('idx_repair_jobs_customer_token').on(t.customerToken),
   ],
@@ -617,12 +627,16 @@ export const preRegistrations = sqliteTable(
     /** Optional address, carried over to the repair at check-in. */
     customerPostalCode: text('customer_postal_code'),
     customerCity: text('customer_city'),
+    /** How the visitor heard about the cafe. Carried over at check-in. */
+    referralSource: text('referral_source', { enum: REFERRAL_SOURCES }),
     /** The same token as the repairs it becomes, so one tracking link shows both. */
     customerToken: text('customer_token').notNull(),
     itemDescription: text('item_description').notNull(),
     itemCategoryId: uuid('item_category_id').references(() => skillCategories.id),
     co2FactorId: uuid('co2_factor_id').references(() => co2Factors.id, { onDelete: 'set null' }),
     itemBrand: text('item_brand'),
+    /** The approximate year the item was bought. Carried over at check-in. */
+    purchaseYear: integer('purchase_year'),
     faultDescription: text('fault_description').notNull(),
     gdprConsent: bool('gdpr_consent').notNull().default(false),
     /** Explicit, separate consent to receive the newsletter. Never pre-ticked. */

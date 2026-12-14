@@ -87,7 +87,11 @@ export const CLOSED_MESSAGE: Record<NonNullable<ReturnType<typeof closedReason>>
  * null if somebody else checked it in a moment ago (two volunteers tapping
  * at once, or the visitor and a volunteer).
  */
-export async function checkInPreRegistration(pre: PreRegistration, at: Date = new Date()) {
+export async function checkInPreRegistration(
+  pre: PreRegistration,
+  at: Date = new Date(),
+  createdById: string | null = null,
+) {
   // Claim the row first, so only one check-in can win.
   const [won] = await db
     .update(preRegistrations)
@@ -120,12 +124,15 @@ export async function checkInPreRegistration(pre: PreRegistration, at: Date = ne
           customerEmail: pre.customerEmail,
           customerPostalCode: pre.customerPostalCode,
           customerCity: pre.customerCity,
+          referralSource: pre.referralSource,
           customerToken: pre.customerToken,
           itemDescription: pre.itemDescription,
           itemCategoryId: pre.itemCategoryId,
           co2FactorId: pre.co2FactorId,
           itemBrand: pre.itemBrand,
+          purchaseYear: pre.purchaseYear,
           faultDescription: pre.faultDescription,
+          createdById,
           isElectrical: pre.isElectrical,
           gdprConsent: pre.gdprConsent,
           newsletterOptIn: pre.newsletterOptIn,

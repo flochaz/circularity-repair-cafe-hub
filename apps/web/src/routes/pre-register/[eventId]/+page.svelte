@@ -11,6 +11,12 @@
   import { sessionTimes } from '$lib/staff/queue';
   import { forgetPreRegistration, loadPreRegistration, savePreRegistration, type SavedPreRegistration } from '$lib/preRegistration';
   import { ArrowLeft, CheckCircle2, Copy, ExternalLink, MapPin, Plus, Wrench } from 'lucide-svelte';
+  import {
+    EARLIEST_PURCHASE_YEAR,
+    MAX_PURCHASE_YEAR,
+    REFERRAL_SOURCES,
+    REFERRAL_SOURCE_LABELS,
+  } from '@circularity/shared';
 
   interface PublicEvent {
     id: string;
@@ -34,6 +40,7 @@
   let customerContact = '';
   let customerPostalCode = '';
   let customerCity = '';
+  let referralSource = '';
   let consent = false;
   // Newsletter consent is separate from the consent to store the repair.
   let newsletterOptIn = false;
@@ -41,6 +48,7 @@
   let itemCategoryId: string | null = null;
   let itemDescription = '';
   let itemBrand = '';
+  let purchaseYear = '';
   let faultDescription = '';
   let busy = false;
   let error = '';
@@ -71,10 +79,15 @@
     error = '';
     if (!saved) {
       if (!customerName.trim()) return (error = 'Please enter your first name');
+      if (!customerCity.trim()) return (error = 'Please enter your city');
       if (!consent) return (error = 'Please confirm we can store your details');
     }
     if (!itemDescription.trim()) return (error = 'Please describe your item');
     if (!faultDescription.trim()) return (error = 'Please tell us what is wrong with it');
+    const year = Number(purchaseYear);
+    if (String(purchaseYear).trim() && (!Number.isInteger(year) || year < EARLIEST_PURCHASE_YEAR || year > MAX_PURCHASE_YEAR)) {
+      return (error = 'Please check the year of purchase');
+    }
     if (newsletterOptIn && !newsletterEmail.trim()) {
       return (error = 'Please add an email for the newsletter');
     }
@@ -85,6 +98,8 @@
         faultDescription: faultDescription.trim(),
         itemBrand: itemBrand.trim() || null,
         itemCategoryId,
+        purchaseYear: String(purchaseYear).trim() ? Number(purchaseYear) : null,
+        referralSource: referralSource || null,
       };
       if (saved) {
         payload.customerToken = saved.customerToken;
@@ -117,6 +132,7 @@
     itemCategoryId = null;
     itemDescription = '';
     itemBrand = '';
+    purchaseYear = '';
     faultDescription = '';
     error = '';
   }
@@ -128,6 +144,7 @@
     customerContact = '';
     customerPostalCode = '';
     customerCity = '';
+    referralSource = '';
     consent = false;
     newsletterOptIn = false;
     newsletterEmail = '';
@@ -236,17 +253,24 @@
                   <label class="label" for="pc">Phone or email <span class="font-normal text-slate-500">(optional, if a repairer may contact you about the item)</span></label>
                   <input id="pc" class="input" maxlength="100" bind:value={customerContact} />
                 </div>
-                <div class="grid sm:grid-cols-2 gap-4">
-                  <div>
-                    <label class="label" for="pz">Postal code <span class="font-normal text-slate-500">(optional)</span></label>
-                    <input id="pz" class="input" maxlength="20" bind:value={customerPostalCode} autocomplete="postal-code" />
-                  </div>
-                  <div>
-                    <label class="label" for="cy">City <span class="font-normal text-slate-500">(optional)</span></label>
-                    <input id="cy" class="input" maxlength="100" bind:value={customerCity} autocomplete="address-level2" />
-                  </div>
+                <div>
+                  <label class="label" for="pz">Postal code <span class="font-normal text-slate-500">(optional)</span></label>
+                  <input id="pz" class="input" maxlength="20" bind:value={customerPostalCode} autocomplete="postal-code" />
                 </div>
               {/if}
+              <div>
+                <label class="label" for="cy">City <span class="font-normal text-slate-500">(required)</span></label>
+                <input id="cy" class="input" maxlength="100" bind:value={customerCity} autocomplete="address-level2" required />
+              </div>
+              <div>
+                <label class="label" for="rs">How did you hear about us? <span class="font-normal text-slate-500">(optional)</span></label>
+                <select id="rs" class="input" bind:value={referralSource}>
+                  <option value="">Choose an answer</option>
+                  {#each REFERRAL_SOURCES as source}
+                    <option value={source}>{REFERRAL_SOURCE_LABELS[source]}</option>
+                  {/each}
+                </select>
+              </div>
               <label class="flex items-start gap-3 cursor-pointer">
                 <input type="checkbox" class="h-5 w-5 rounded border-slate-300 text-brand-600 mt-0.5" bind:checked={consent} />
                 <span class="text-sm text-slate-700">I am happy for my details to be stored for this repair. We do not share them with anyone.</span>
@@ -292,6 +316,19 @@
             <div>
               <label class="label" for="pb">Brand and model <span class="font-normal text-slate-400">(optional, but it helps us prepare)</span></label>
               <input id="pb" class="input" maxlength="100" placeholder="For example: Roberts R250" bind:value={itemBrand} />
+            </div>
+            <div>
+              <label class="label" for="py">Approximate year of purchase <span class="font-normal text-slate-400">(optional)</span></label>
+              <input
+                id="py"
+                class="input"
+                type="number"
+                inputmode="numeric"
+                min={EARLIEST_PURCHASE_YEAR}
+                max={MAX_PURCHASE_YEAR}
+                placeholder="For example: 2015"
+                bind:value={purchaseYear}
+              />
             </div>
             <div>
               <label class="label" for="pf">What is wrong with it?</label>

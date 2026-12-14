@@ -696,4 +696,30 @@ export const fr: Record<string, string> = {
   'This item has been added to a later session. Carry on with the new job instead.':
     'Cet objet a été ajouté à une séance suivante. Continuez avec le nouvel enregistrement.',
   'Open the new job': 'Ouvrir le nouvel enregistrement',
+
+  // ── Visitor insights and repair difficulty ─────────────────────────
+  'How did you hear about us?': 'Comment nous avez-vous connus ?',
+  'Choose an answer': 'Choisissez une réponse',
+  'Word of mouth': 'Bouche à oreille',
+  'Social media': 'Réseaux sociaux',
+  'Poster or flyer': 'Affiche ou flyer',
+  'Local press': 'Presse locale',
+  Website: 'Site web',
+  Newsletter: 'Newsletter',
+  'Walked past': 'Passage devant',
+  'Approximate year of purchase': 'Année d’achat approximative',
+  'e.g. 2015': 'ex. 2015',
+  'Please check the year of purchase': 'Vérifiez l’année d’achat',
+  'Please enter your city': 'Merci d’indiquer votre ville',
+  "Please enter the visitor's city": 'Merci d’indiquer la ville du visiteur',
+  'The city is required. Name and contact are optional.':
+    'La ville est obligatoire. Le nom et les coordonnées sont facultatifs.',
+  'Bought around {year}': 'Acheté vers {year}',
+  'How hard was the repair?': 'Quelle a été la difficulté de la réparation ?',
+  'Difficulty of repair': 'Difficulté de réparation',
+  'Difficulty:': 'Difficulté :',
+  'Easy to repair': 'Facile à réparer',
+  Medium: 'Moyen',
+  Difficult: 'Difficile',
+  'Entered by': 'Saisi par',
 };

@@ -259,6 +259,7 @@
               <th class="px-3 py-2">Item</th>
               <th class="px-3 py-2">Category</th>
               <th class="px-3 py-2">Volunteer</th>
+              <th class="px-3 py-2">Entered by</th>
               <th class="px-3 py-2">Status</th>
               <th class="px-3 py-2 text-right">Time</th>
             </tr>
@@ -286,6 +287,7 @@
                   {/if}
                 </td>
                 <td class="px-3 py-2 text-slate-600">{[j.repairerName, j.repairer2Name].filter(Boolean).join(' & ') || '-'}</td>
+                <td class="px-3 py-2 text-slate-600">{j.createdByName || 'Visitor'}</td>
                 <td class="px-3 py-2">
                   <span class="badge badge-{j.status} inline-flex items-center gap-1">
                     {#if j.status === 'waiting'}<Hourglass size={11} />{/if}

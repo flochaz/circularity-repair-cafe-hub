@@ -6,6 +6,11 @@ Notable changes to the Repair Café Hub. Newest first.
 
 ### Added
 
+- **Visitor insights and repair difficulty.** Check-in now asks for the
+  visitor's city (required), how they heard about the cafe, and an approximate
+  year of purchase. Repairers can record whether a repair was easy, medium or
+  difficult. Statistics show where visitors live and how they heard about you,
+  and each session's **All repairs** table shows who entered the form.
 - **Items coming back for a part can be carried into a later session.** The
   check-in page lists items paused as **Coming back with a part**. Adding one
   creates a new job in today's queue, linked to the original, so nothing is

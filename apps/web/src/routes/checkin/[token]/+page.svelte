@@ -12,6 +12,12 @@
   import { t, tNow } from '$lib/i18n';
   import LanguageSwitch from '$lib/components/LanguageSwitch.svelte';
   import { loadPreRegistration } from '$lib/preRegistration';
+  import {
+    EARLIEST_PURCHASE_YEAR,
+    MAX_PURCHASE_YEAR,
+    REFERRAL_SOURCES,
+    REFERRAL_SOURCE_LABELS,
+  } from '@circularity/shared';
 
   $: token = $page.params.token;
 
@@ -53,6 +59,7 @@
   let customerEmail = '';
   let customerPostalCode = '';
   let customerCity = '';
+  let referralSource = '';
   let gdpr = false;
   // Newsletter consent is separate from consent to store the repair. It is never
   // pre-ticked, and only the address given for it is kept.
@@ -60,6 +67,8 @@
   let itemDescription = '';
   let faultDescription = '';
   let itemBrand = '';
+  /** Approximate year the item was bought, as typed. Empty means unknown. */
+  let purchaseYear = '';
   /** Item weight in kilograms, as typed. Empty means "not weighed". */
   let weightKg = '';
   /**
@@ -244,6 +253,7 @@
     error = '';
     if (step === 2) {
       if (!customerName.trim()) return (error = tNow('Please enter your first name'));
+      if (!customerCity.trim()) return (error = tNow('Please enter your city'));
       if (customerEmail.trim() && !isValidEmail(customerEmail)) {
         return (error = tNow('Please check the email address'));
       }
@@ -284,9 +294,21 @@
     return Number.isFinite(n) && n >= 0 ? n : null;
   }
 
+  /** The typed purchase year, or null when it was left empty. */
+  function purchaseYearValue(): number | null {
+    const raw = String(purchaseYear).trim();
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= EARLIEST_PURCHASE_YEAR && n <= MAX_PURCHASE_YEAR ? n : null;
+  }
+
   async function submitJob() {
     if (!itemDescription.trim()) return (error = tNow('Please describe your item'));
     if (!faultDescription.trim()) return (error = tNow('Please tell us what is wrong'));
+    if (!customerToken && !customerCity.trim()) return (error = tNow('Please enter your city'));
+    if (String(purchaseYear).trim() && purchaseYearValue() === null) {
+      return (error = tNow('Please check the year of purchase'));
+    }
     busy = true;
     error = '';
     // Someone who already checked in an item today has a token saved.
@@ -298,6 +320,8 @@
         itemBrand: itemBrand.trim() || null,
         itemCategoryId,
         co2FactorId,
+        purchaseYear: purchaseYearValue(),
+        referralSource: referralSource || null,
         weightKg: info?.cafe.weighItemsEnabled ? weightValue() : null,
         isFirstVisit: info?.cafe.askFirstVisitEnabled ? isFirstVisit : null,
       };
@@ -379,6 +403,7 @@
     itemDescription = '';
     faultDescription = '';
     itemBrand = '';
+    purchaseYear = '';
     weightKg = '';
     isFirstVisit = null;
     itemCategoryId = null;
@@ -397,11 +422,13 @@
     customerEmail = '';
     customerPostalCode = '';
     customerCity = '';
+    referralSource = '';
     gdpr = false;
     newsletterOptIn = false;
     itemDescription = '';
     faultDescription = '';
     itemBrand = '';
+    purchaseYear = '';
     weightKg = '';
     isFirstVisit = null;
     itemCategoryId = null;
@@ -562,11 +589,20 @@
                   <label class="label text-base" for="cpz">{$t('Postal code')} <span class="font-normal text-slate-500">{$t('(optional)')}</span></label>
                   <input id="cpz" class="input text-lg py-4" maxlength="20" bind:value={customerPostalCode} autocomplete="postal-code" />
                 </div>
-                <div>
-                  <label class="label text-base" for="cc">{$t('City')} <span class="font-normal text-slate-500">{$t('(optional)')}</span></label>
-                  <input id="cc" class="input text-lg py-4" maxlength="100" bind:value={customerCity} autocomplete="address-level2" />
-                </div>
               {/if}
+              <div>
+                <label class="label text-base" for="cc">{$t('City')} <span class="font-normal text-slate-500">{$t('(required)')}</span></label>
+                <input id="cc" class="input text-lg py-4" maxlength="100" bind:value={customerCity} autocomplete="address-level2" required />
+              </div>
+              <div class="sm:col-span-2">
+                <label class="label text-base" for="rs">{$t('How did you hear about us?')} <span class="font-normal text-slate-500">{$t('(optional)')}</span></label>
+                <select id="rs" class="input text-lg py-4" bind:value={referralSource}>
+                  <option value="">{$t('Choose an answer')}</option>
+                  {#each REFERRAL_SOURCES as source}
+                    <option value={source}>{$t(REFERRAL_SOURCE_LABELS[source])}</option>
+                  {/each}
+                </select>
+              </div>
             </div>
             <label class="flex items-start gap-3 cursor-pointer">
               <input type="checkbox" class="h-6 w-6 rounded border-slate-300 text-brand-600 mt-0.5" bind:checked={gdpr} />
@@ -656,6 +692,19 @@
                 <label class="label text-base" for="ib">{$t('Brand (optional)')}</label>
                 <input id="ib" class="input text-lg py-4" maxlength="100" bind:value={itemBrand} />
               </div>
+            </div>
+            <div class="sm:max-w-xs">
+              <label class="label text-base" for="py">{$t('Approximate year of purchase')} <span class="font-normal text-slate-500">{$t('(optional)')}</span></label>
+              <input
+                id="py"
+                type="number"
+                inputmode="numeric"
+                min={EARLIEST_PURCHASE_YEAR}
+                max={MAX_PURCHASE_YEAR}
+                class="input text-lg py-4"
+                placeholder={$t('e.g. 2015')}
+                bind:value={purchaseYear}
+              />
             </div>
             {#if info.cafe.weighItemsEnabled}
               <div class="sm:max-w-xs">

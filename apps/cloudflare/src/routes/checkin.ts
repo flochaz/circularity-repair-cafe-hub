@@ -110,6 +110,7 @@ export async function checkInRoutes(app: App): Promise<void> {
     let customerEmail = data.customerEmail?.trim().toLowerCase() || null;
     let customerPostalCode = data.customerPostalCode?.trim() || null;
     let customerCity = data.customerCity?.trim() || null;
+    let referralSource = data.referralSource ?? null;
     let gdprConsent = data.gdprConsent === true;
     let newsletterOptIn = data.newsletterOptIn === true;
     let newsletterEmail = data.newsletterEmail?.trim().toLowerCase() || null;
@@ -122,6 +123,7 @@ export async function checkInRoutes(app: App): Promise<void> {
           customerEmail: repairJobs.customerEmail,
           customerPostalCode: repairJobs.customerPostalCode,
           customerCity: repairJobs.customerCity,
+          referralSource: repairJobs.referralSource,
           gdprConsent: repairJobs.gdprConsent,
           newsletterOptIn: repairJobs.newsletterOptIn,
           newsletterEmail: repairJobs.newsletterEmail,
@@ -147,6 +149,7 @@ export async function checkInRoutes(app: App): Promise<void> {
         customerEmail = existing.customerEmail;
         customerPostalCode = existing.customerPostalCode;
         customerCity = existing.customerCity;
+        referralSource = data.referralSource ?? existing.referralSource;
         gdprConsent = existing.gdprConsent;
         // The newsletter choice is per item. Only inherit it when the caller
         // sent no choice at all.
@@ -191,6 +194,7 @@ export async function checkInRoutes(app: App): Promise<void> {
           customerEmail,
           customerPostalCode,
           customerCity,
+          referralSource,
           customerToken,
           itemDescription: data.itemDescription,
           itemCategoryId: data.itemCategoryId ?? null,
@@ -198,6 +202,7 @@ export async function checkInRoutes(app: App): Promise<void> {
           // repairer can correct it if the visitor picked the wrong thing.
           co2FactorId: data.co2FactorId ?? null,
           itemBrand: data.itemBrand ?? null,
+          purchaseYear: data.purchaseYear ?? null,
           weightKg: data.weightKg != null ? String(data.weightKg) : null,
           isFirstVisit: data.isFirstVisit ?? null,
           cardNumber,

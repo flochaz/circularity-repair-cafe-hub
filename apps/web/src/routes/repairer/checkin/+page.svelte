@@ -8,6 +8,12 @@
   import { firstName } from '$lib/staff/queue';
   import { UserPlus, CheckCircle2, Plus, ArrowLeft, CalendarClock, CalendarOff, RotateCcw, Search, X, Camera as CameraIcon } from 'lucide-svelte';
   import { t, tNow } from '$lib/i18n';
+  import {
+    EARLIEST_PURCHASE_YEAR,
+    MAX_PURCHASE_YEAR,
+    REFERRAL_SOURCES,
+    REFERRAL_SOURCE_LABELS,
+  } from '@circularity/shared';
 
   interface SkillCategory { id: string; name: string; icon: string; colour: string }
 
@@ -33,6 +39,8 @@
   let itemCategoryId: string | null = null;
   let itemDescription = '';
   let itemBrand = '';
+  /** Approximate year the item was bought, as typed. Empty means unknown. */
+  let purchaseYear = '';
   /** Item weight in kilograms, as typed. Empty means "not weighed". */
   let weightKg = '';
   /** Whether this is the visitor's first visit. Null means not asked or not answered. */
@@ -45,6 +53,7 @@
   let customerEmail = '';
   let customerPostalCode = '';
   let customerCity = '';
+  let referralSource = '';
   let consent = false;
   // Newsletter consent is separate from the consent to store the repair. It is
   // never pre-ticked, and it needs an email address.
@@ -237,10 +246,22 @@
     return Number.isFinite(n) && n >= 0 ? n : null;
   }
 
+  /** The typed purchase year, or null when it was left empty. */
+  function purchaseYearValue(): number | null {
+    const raw = String(purchaseYear).trim();
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isInteger(n) && n >= EARLIEST_PURCHASE_YEAR && n <= MAX_PURCHASE_YEAR ? n : null;
+  }
+
   async function submit() {
     error = '';
     if (!itemDescription.trim()) return (error = tNow('Please describe the item'));
     if (!faultDescription.trim()) return (error = tNow("Please describe what's wrong with it"));
+    if (!customerCity.trim()) return (error = tNow("Please enter the visitor's city"));
+    if (String(purchaseYear).trim() && purchaseYearValue() === null) {
+      return (error = tNow('Please check the year of purchase'));
+    }
     if (customerEmail.trim() && !isValidEmail(customerEmail)) {
       return (error = tNow('Please check the email address'));
     }
@@ -258,6 +279,7 @@
         faultDescription: faultDescription.trim(),
         itemBrand: itemBrand.trim() || null,
         itemCategoryId,
+        purchaseYear: purchaseYearValue(),
         weightKg: $cafe?.weighItemsEnabled ? weightValue() : null,
         isFirstVisit: $cafe?.askFirstVisitEnabled ? isFirstVisit : null,
         cardNumber: $cafe?.cardNumbersEnabled ? cardNumber : null,
@@ -266,6 +288,7 @@
         customerEmail: customerEmail.trim() || null,
         customerPostalCode: customerPostalCode.trim() || null,
         customerCity: customerCity.trim() || null,
+        referralSource: referralSource || null,
         gdprConsent: hasPii ? consent : false,
         newsletterOptIn: newsletterOptIn && isValidEmail(customerEmail),
         newsletterEmail: newsletterOptIn ? customerEmail.trim() : null,
@@ -301,6 +324,7 @@
     itemCategoryId = null;
     itemDescription = '';
     itemBrand = '';
+    purchaseYear = '';
     weightKg = '';
     isFirstVisit = null;
     cardNumber = null;
@@ -312,6 +336,7 @@
     customerEmail = '';
     customerPostalCode = '';
     customerCity = '';
+    referralSource = '';
     consent = false;
     newsletterOptIn = false;
     showPhoto = false;
@@ -475,8 +500,8 @@
         <div class="space-y-3">
       <!-- Customer first: the visitor is standing in front of the volunteer. -->
       <fieldset>
-        <legend class="text-sm font-semibold text-slate-700">{$t('About the customer')} <span class="font-normal text-slate-400">{$t('(optional)')}</span></legend>
-        <p class="text-sm text-slate-500 mt-1">{$t('Leave blank to register the item anonymously.')}</p>
+        <legend class="text-sm font-semibold text-slate-700">{$t('About the customer')}</legend>
+        <p class="text-sm text-slate-500 mt-1">{$t('The city is required. Name and contact are optional.')}</p>
         <div class="mt-3 grid sm:grid-cols-2 gap-3">
           <div>
             <label class="label" for="cn">{$t('First name')}</label>
@@ -499,8 +524,17 @@
             <input id="cpz" class="input" maxlength="20" bind:value={customerPostalCode} autocomplete="off" />
           </div>
           <div>
-            <label class="label" for="cc">{$t('City')} <span class="font-normal text-slate-400">{$t('(optional)')}</span></label>
-            <input id="cc" class="input" maxlength="100" bind:value={customerCity} autocomplete="off" />
+            <label class="label" for="cc">{$t('City')} <span class="font-normal text-slate-400">{$t('(required)')}</span></label>
+            <input id="cc" class="input" maxlength="100" bind:value={customerCity} autocomplete="off" required />
+          </div>
+          <div class="sm:col-span-2">
+            <label class="label" for="rs">{$t('How did you hear about us?')} <span class="font-normal text-slate-400">{$t('(optional)')}</span></label>
+            <select id="rs" class="input" bind:value={referralSource}>
+              <option value="">{$t('Choose an answer')}</option>
+              {#each REFERRAL_SOURCES as source}
+                <option value={source}>{$t(REFERRAL_SOURCE_LABELS[source])}</option>
+              {/each}
+            </select>
           </div>
         </div>
         {#if hasPii}
@@ -584,6 +618,10 @@
         <div>
           <label class="label" for="brand">{$t('Brand')} <span class="font-normal text-slate-400">{$t('(optional)')}</span></label>
           <input id="brand" class="input" maxlength="100" bind:value={itemBrand} />
+        </div>
+        <div>
+          <label class="label" for="py">{$t('Approximate year of purchase')} <span class="font-normal text-slate-400">{$t('(optional)')}</span></label>
+          <input id="py" type="number" inputmode="numeric" min={EARLIEST_PURCHASE_YEAR} max={MAX_PURCHASE_YEAR} class="input" placeholder={$t('e.g. 2015')} bind:value={purchaseYear} />
         </div>
         {#if $cafe?.weighItemsEnabled}
           <div>

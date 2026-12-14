@@ -3,6 +3,7 @@
   import { api, download } from '$lib/api';
   import { cafe } from '$lib/stores/cafe';
   import { CalendarDays, Wrench, Users, Scale, Clock, CheckCircle2, Euro, RotateCcw } from 'lucide-svelte';
+  import { REFERRAL_SOURCE_LABELS } from '@circularity/shared';
 
   type Range = '3m' | '6m' | '12m' | 'all';
   type Overview = {
@@ -29,6 +30,14 @@
     standbyAbandonedCount: number;
   };
   type HeatmapDay = { day: string; events: number; repairs: number; completed: number };
+  type Audience = {
+    range: Range;
+    total: number;
+    missingCity: number;
+    missingSource: number;
+    cities: Array<{ city: string; count: number }>;
+    sources: Array<{ source: string; count: number }>;
+  };
   type EventRow = {
     id: string;
     name: string;
@@ -46,6 +55,7 @@
   let overview: Overview | null = null;
   let heatmap: HeatmapDay[] = [];
   let events: EventRow[] = [];
+  let audience: Audience | null = null;
   let busy = false;
 
   const RANGE_LABELS: Record<Range, string> = {
@@ -58,10 +68,11 @@
   async function loadAll() {
     busy = true;
     try {
-      [overview, heatmap, events] = await Promise.all([
+      [overview, heatmap, events, audience] = await Promise.all([
         api<Overview>(`/api/admin/stats/overview?range=${range}`),
         api<HeatmapDay[]>(`/api/admin/stats/heatmap`),
         api<EventRow[]>(`/api/admin/stats/events?range=${range}`),
+        api<Audience>(`/api/admin/stats/audience?range=${range}`),
       ]);
     } finally {
       busy = false;
@@ -240,6 +251,57 @@
       </p>
     </div>
     {/if}
+  </div>
+{/if}
+
+<!-- ── Where visitors live, and how they heard about us ────────────── -->
+{#if audience}
+  <div class="grid md:grid-cols-2 gap-3 mt-4">
+    <div class="card p-4">
+      <div class="flex items-baseline justify-between gap-2">
+        <h2 class="text-lg font-semibold">Where visitors live</h2>
+        <span class="text-xs text-slate-500">{audience.total} repairs</span>
+      </div>
+      {#if audience.cities.length === 0}
+        <p class="py-4 text-sm text-slate-500">No city recorded in this period.</p>
+      {:else}
+        <ul class="divide-y divide-slate-100 text-sm">
+          {#each audience.cities as c}
+            <li class="flex items-center justify-between py-2">
+              <span class="text-slate-900">{c.city}</span>
+              <strong class="text-slate-900">{c.count}</strong>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if audience.missingCity > 0}
+        <p class="mt-2 text-xs text-slate-500">{audience.missingCity} repairs have no city recorded.</p>
+      {/if}
+    </div>
+
+    <div class="card p-4">
+      <div class="flex items-baseline justify-between gap-2">
+        <h2 class="text-lg font-semibold">How they heard about us</h2>
+        <span class="text-xs text-slate-500">{audience.total} repairs</span>
+      </div>
+      {#if audience.sources.length === 0}
+        <p class="py-4 text-sm text-slate-500">No answer recorded in this period.</p>
+      {:else}
+        <ul class="divide-y divide-slate-100 text-sm">
+          {#each audience.sources as s}
+            <li class="flex items-center justify-between py-2">
+              <span class="text-slate-900">
+                {REFERRAL_SOURCE_LABELS[s.source as keyof typeof REFERRAL_SOURCE_LABELS] ?? s.source}
+              </span>
+              <strong class="text-slate-900">{s.count}</strong>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if audience.missingSource > 0}
+        <p class="mt-2 text-xs text-slate-500">{audience.missingSource} repairs have no answer.</p>
+      {/if}
+    </div>
   </div>
 {/if}
 

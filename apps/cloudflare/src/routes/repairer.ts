@@ -11,6 +11,7 @@ import {
   jobFeedbackSchema,
   needsPatTest,
   patRecordSchema,
+  repairDifficultySchema,
   type PatResult,
 } from '@circularity/shared';
 import { cafeFeatures, retentionDate } from '../services/preRegistration.js';
@@ -369,8 +370,11 @@ export async function repairerRoutes(app: App): Promise<void> {
             itemDescription: original.job.itemDescription,
             itemCategoryId: original.job.itemCategoryId,
             itemBrand: original.job.itemBrand,
+            purchaseYear: original.job.purchaseYear,
+            referralSource: original.job.referralSource,
             weightKg: original.job.weightKg,
             faultDescription: original.job.faultDescription,
+            createdById: me.sub,
             // They came back, so this attempt is not their first visit.
             isFirstVisit: features.askFirstVisitEnabled ? false : null,
             gdprConsent: keepVisitor,
@@ -489,6 +493,7 @@ export async function repairerRoutes(app: App): Promise<void> {
           customerEmail,
           customerPostalCode,
           customerCity,
+          referralSource: data.referralSource ?? null,
           customerToken,
           itemDescription: data.itemDescription,
           itemCategoryId: data.itemCategoryId ?? null,
@@ -496,6 +501,8 @@ export async function repairerRoutes(app: App): Promise<void> {
           // repairer can correct it if the visitor picked the wrong thing.
           co2FactorId: data.co2FactorId ?? null,
           itemBrand: data.itemBrand ?? null,
+          purchaseYear: data.purchaseYear ?? null,
+          createdById: me.sub,
           weightKg: data.weightKg != null ? String(data.weightKg) : null,
           isFirstVisit: data.isFirstVisit ?? null,
           cardNumber,
@@ -683,6 +690,9 @@ export async function repairerRoutes(app: App): Promise<void> {
         customerEmail: data.customerEmail?.trim().toLowerCase() || null,
         customerPostalCode: data.customerPostalCode?.trim() || null,
         customerCity: data.customerCity?.trim() || null,
+        ...(data.referralSource !== undefined ? { referralSource: data.referralSource } : {}),
+        ...(data.purchaseYear !== undefined ? { purchaseYear: data.purchaseYear } : {}),
+        ...(data.repairDifficulty !== undefined ? { repairDifficulty: data.repairDifficulty } : {}),
         weightKg: data.weightKg != null ? String(data.weightKg) : null,
         isFirstVisit: data.isFirstVisit ?? null,
         cardNumber,
@@ -1063,6 +1073,8 @@ export async function repairerRoutes(app: App): Promise<void> {
       environmentalSavingKg?: number | null;
       /** Lets a repairer correct what the visitor picked. */
       co2FactorId?: string | null;
+      /** How hard the repairer found it: easy, medium or hard. */
+      repairDifficulty?: 'easy' | 'medium' | 'hard' | null;
       /** The PAT test, recorded in the same step as finishing. */
       pat?: { result?: unknown; notes?: unknown } | null;
     };
@@ -1082,6 +1094,23 @@ export async function repairerRoutes(app: App): Promise<void> {
     if (tooLong(body.outcomeNotes, 2000) || tooLong(body.partsUsed, 500)) {
       reply.code(400).send({ error: 'Notes are too long', code: 'validation/failed' });
       return;
+    }
+    // Undefined keeps whatever was recorded before; null clears it.
+    let repairDifficulty: 'easy' | 'medium' | 'hard' | null | undefined;
+    if (body.repairDifficulty !== undefined) {
+      if (body.repairDifficulty === null) {
+        repairDifficulty = null;
+      } else {
+        const parsed = repairDifficultySchema.safeParse(body.repairDifficulty);
+        if (!parsed.success) {
+          reply.code(400).send({
+            error: 'Choose Easy, Medium or Difficult for the repair',
+            code: 'validation/failed',
+          });
+          return;
+        }
+        repairDifficulty = parsed.data;
+      }
     }
     // "Awaiting return" pauses a repair rather than finishing it: the visitor
     // is coming back with a part at a later session. So it does not count
@@ -1152,6 +1181,7 @@ export async function repairerRoutes(app: App): Promise<void> {
         status: body.outcome,
         outcomeNotes: body.outcomeNotes ?? existing.outcomeNotes ?? null,
         partsUsed: body.partsUsed ?? existing.partsUsed ?? null,
+        repairDifficulty: repairDifficulty !== undefined ? repairDifficulty : existing.repairDifficulty,
         co2FactorId: factorId,
         co2SavingKg: saving.savingKg === null ? null : String(saving.savingKg),
         co2SavingSource: saving.source,

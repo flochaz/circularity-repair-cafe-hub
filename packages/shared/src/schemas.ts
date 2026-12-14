@@ -1,4 +1,10 @@
 import { z } from 'zod';
+import {
+  EARLIEST_PURCHASE_YEAR,
+  MAX_PURCHASE_YEAR,
+  REFERRAL_SOURCES,
+  REPAIR_DIFFICULTIES,
+} from './types.js';
 
 export const passwordSchema = z
   .string()
@@ -8,6 +14,16 @@ export const passwordSchema = z
   .regex(/[0-9]/, 'Password must contain a number');
 
 export const emailSchema = z.string().email('Please enter a valid email address');
+
+/** The approximate year the visitor bought the item. */
+export const purchaseYearSchema = z
+  .number()
+  .int()
+  .min(EARLIEST_PURCHASE_YEAR)
+  .max(MAX_PURCHASE_YEAR);
+
+export const referralSourceSchema = z.enum(REFERRAL_SOURCES);
+export const repairDifficultySchema = z.enum(REPAIR_DIFFICULTIES);
 
 // A #rrggbb hex colour. Used for the per-cafe brand + accent colours.
 export const hexColorSchema = z
@@ -106,6 +122,8 @@ export const checkInSubmitSchema = z
     customerEmail: z.string().email().max(200).optional().nullable(),
     customerPostalCode: z.string().max(20).optional().nullable(),
     customerCity: z.string().max(100).optional().nullable(),
+    /** How they heard about the cafe. Optional, but asked on the form. */
+    referralSource: referralSourceSchema.optional().nullable(),
     gdprConsent: z.boolean().optional(),
     // Marketing consent is separate from the consent to store the repair, and
     // is never assumed. An email is required when it is given.
@@ -121,6 +139,8 @@ export const checkInSubmitSchema = z
     // because a visitor may not find their item in the list.
     co2FactorId: z.string().uuid().optional().nullable(),
     itemBrand: z.string().max(100).optional().nullable(),
+    /** The approximate year the item was bought. Optional. */
+    purchaseYear: purchaseYearSchema.optional().nullable(),
     // How heavy the item is, in kilograms. Optional; some cafes weigh what
     // comes in so they can report the mass kept out of waste.
     weightKg: z.number().nonnegative().max(1000).optional().nullable(),
@@ -154,6 +174,8 @@ export const assistedCheckInSchema = z
     customerEmail: z.string().email().max(200).optional().nullable(),
     customerPostalCode: z.string().max(20).optional().nullable(),
     customerCity: z.string().max(100).optional().nullable(),
+    /** How they heard about the cafe. Optional, but asked on the form. */
+    referralSource: referralSourceSchema.optional().nullable(),
     gdprConsent: z.boolean().optional(),
     // Marketing consent is separate from the consent to store the repair, and
     // is never assumed. An email is required when it is given.
@@ -166,6 +188,8 @@ export const assistedCheckInSchema = z
     // because a visitor may not find their item in the list.
     co2FactorId: z.string().uuid().optional().nullable(),
     itemBrand: z.string().max(100).optional().nullable(),
+    /** The approximate year the item was bought. Optional. */
+    purchaseYear: purchaseYearSchema.optional().nullable(),
     // How heavy the item is, in kilograms. Optional.
     weightKg: z.number().nonnegative().max(1000).optional().nullable(),
     // Whether this is the visitor's first time at the cafe. Optional.
@@ -204,6 +228,9 @@ export const jobEditSchema = z.object({
   customerEmail: z.string().email().max(200).optional().nullable(),
   customerPostalCode: z.string().max(20).optional().nullable(),
   customerCity: z.string().max(100).optional().nullable(),
+  referralSource: referralSourceSchema.optional().nullable(),
+  purchaseYear: purchaseYearSchema.optional().nullable(),
+  repairDifficulty: repairDifficultySchema.optional().nullable(),
   weightKg: z.number().nonnegative().max(1000).optional().nullable(),
   isFirstVisit: z.boolean().optional().nullable(),
   cardNumber: z.number().int().positive().max(999).optional().nullable(),
