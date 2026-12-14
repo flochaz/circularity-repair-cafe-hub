@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { api, download } from '$lib/api';
   import { cafe } from '$lib/stores/cafe';
-  import { CalendarDays, Wrench, Users, Scale, Clock, CheckCircle2, Euro } from 'lucide-svelte';
+  import { CalendarDays, Wrench, Users, Scale, Clock, CheckCircle2, Euro, RotateCcw } from 'lucide-svelte';
 
   type Range = '3m' | '6m' | '12m' | 'all';
   type Overview = {
@@ -22,6 +22,11 @@
     donations: number;
     satisfactionRate: number | null;
     satisfactionCount: number;
+    standbyCount: number;
+    standbyFixedCount: number;
+    standbyNotFixedCount: number;
+    standbyOpenCount: number;
+    standbyAbandonedCount: number;
   };
   type HeatmapDay = { day: string; events: number; repairs: number; completed: number };
   type EventRow = {
@@ -224,6 +229,15 @@
       <div class="flex items-center gap-2 text-slate-500 text-xs"><Euro size={14} /> Donations</div>
       <p class="text-2xl font-bold mt-1">€{overview.donations.toFixed(2)}</p>
       <p class="text-xs text-slate-400 mt-0.5">given at the exit</p>
+    </div>
+    {/if}
+    {#if overview.standbyCount}
+    <div class="card p-4">
+      <div class="flex items-center gap-2 text-slate-500 text-xs"><RotateCcw size={14} /> Back from standby</div>
+      <p class="text-2xl font-bold mt-1">{overview.standbyCount}</p>
+      <p class="text-xs text-slate-400 mt-0.5">
+        {overview.standbyFixedCount} fixed · {overview.standbyNotFixedCount} couldn't fix{#if overview.standbyAbandonedCount} · {overview.standbyAbandonedCount} left{/if}{#if overview.standbyOpenCount} · {overview.standbyOpenCount} open{/if}
+      </p>
     </div>
     {/if}
   </div>

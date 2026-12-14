@@ -87,6 +87,24 @@ export async function adminStatsRoutes(app: App): Promise<void> {
     const repairCount = Number(r.repair_count ?? 0);
     const satisfied = Number(r.satisfied ?? 0);
     const notSatisfied = Number(r.not_satisfied ?? 0);
+
+    // Items that were paused for a part in an earlier session and came back.
+    // Counts the follow-up jobs, so "fixed" and "could not fix" answer what
+    // happened after the visitor returned.
+    const standbyRows = await execute(sql`
+      SELECT
+        COUNT(*) AS total,
+        COUNT(*) FILTER (WHERE rj.status = 'completed') AS fixed,
+        COUNT(*) FILTER (WHERE rj.status = 'cannot_repair') AS not_fixed,
+        COUNT(*) FILTER (WHERE rj.status IN ('waiting','in_progress','awaiting_return')) AS open,
+        COUNT(*) FILTER (WHERE rj.status = 'abandoned') AS abandoned
+      FROM repair_jobs rj
+      JOIN events e ON e.id = rj.event_id
+      WHERE rj.previous_job_id IS NOT NULL
+        AND e.status IN ('completed','active') ${filter}
+    `);
+    const s: any = standbyRows.rows[0] ?? {};
+
     return {
       range,
       eventCount,
@@ -110,6 +128,13 @@ export async function adminStatsRoutes(app: App): Promise<void> {
       // cafe that does not ask never shows a meaningless figure.
       satisfactionRate: satisfied + notSatisfied > 0 ? Math.round((satisfied / (satisfied + notSatisfied)) * 100) : null,
       satisfactionCount: satisfied + notSatisfied,
+      // Items that came back after being paused for a part. They are counted
+      // separately so the original session and the return are not confused.
+      standbyCount: Number(s.total ?? 0),
+      standbyFixedCount: Number(s.fixed ?? 0),
+      standbyNotFixedCount: Number(s.not_fixed ?? 0),
+      standbyOpenCount: Number(s.open ?? 0),
+      standbyAbandonedCount: Number(s.abandoned ?? 0),
     };
   });
 

@@ -6,10 +6,23 @@
   import CameraCapture from '$lib/components/CameraCapture.svelte';
   import { cafe } from '$lib/stores/cafe';
   import { firstName } from '$lib/staff/queue';
-  import { UserPlus, CheckCircle2, Plus, ArrowLeft, CalendarClock, CalendarOff, Search, X, Camera as CameraIcon } from 'lucide-svelte';
+  import { UserPlus, CheckCircle2, Plus, ArrowLeft, CalendarClock, CalendarOff, RotateCcw, Search, X, Camera as CameraIcon } from 'lucide-svelte';
   import { t, tNow } from '$lib/i18n';
 
   interface SkillCategory { id: string; name: string; icon: string; colour: string }
+
+  /** An item paused for a part in an earlier session. */
+  interface ReturningItem {
+    id: string;
+    jobNumber: string;
+    customerName: string | null;
+    itemDescription: string;
+    itemBrand: string | null;
+    outcomeNotes: string | null;
+    eventName: string;
+    eventDate: string;
+    category: string | null;
+  }
 
   let categories: SkillCategory[] = [];
   let activeEvent: { id: string; name: string; venueName?: string } | null = null;
@@ -67,6 +80,15 @@
   }
   let expected: Expected[] = [];
   let expectedSearch = '';
+
+  // Items from an earlier session that were left with us for a part. Adding
+  // one creates a linked job in today's queue.
+  let returning: ReturningItem[] = [];
+  let returningSearch = '';
+  let returningBusy: string | null = null;
+  let returningError = '';
+  /** The new job each returning item was added as, by original job id. */
+  let returningDone: Record<string, { id: string; jobNumber: string }> = {};
   let expectedBusy: string | null = null;
   let expectedError = '';
   /** Items checked in from the list on this visit to the page, by id. */
@@ -99,6 +121,31 @@
   $: expectedShown = needle
     ? expected.filter((i) => `${i.customerName ?? ''} ${i.itemDescription} ${i.itemBrand ?? ''}`.toLowerCase().includes(needle))
     : expected;
+
+  $: returningNeedle = returningSearch.trim().toLowerCase();
+  $: returningShown = returningNeedle
+    ? returning.filter((i) =>
+        `${i.customerName ?? ''} ${i.itemDescription} ${i.itemBrand ?? ''} ${i.outcomeNotes ?? ''}`
+          .toLowerCase()
+          .includes(returningNeedle),
+      )
+    : returning;
+
+  async function importReturning(item: ReturningItem) {
+    returningBusy = item.id;
+    returningError = '';
+    try {
+      const res = await api<{ id: string; jobNumber: string }>(`/api/repairer/returning/${item.id}/import`, {
+        method: 'POST',
+        json: {},
+      });
+      returningDone = { ...returningDone, [item.id]: res };
+    } catch (err: any) {
+      returningError = err?.message ?? tNow('Could not add that item to the queue');
+    } finally {
+      returningBusy = null;
+    }
+  }
   // The cafe profile may arrive after the page, so wait for both, then load once.
   let expectedRequested = false;
   $: if ($cafe?.preRegistrationEnabled && activeEvent && !expectedRequested) {
@@ -158,18 +205,20 @@
 
   onMount(async () => {
     try {
-      const [active, cats] = await Promise.all([
+      const [active, cats, ret] = await Promise.all([
         api<{
           event: { id: string; name: string; venueName?: string } | null;
           jobs?: SessionJob[];
         }>('/api/repairer/active-event'),
         api<SkillCategory[]>('/api/public/skill-categories', { autoRefresh: false }),
+        api<{ items: ReturningItem[] }>('/api/repairer/returning').catch(() => ({ items: [] as ReturningItem[] })),
       ]);
       activeEvent = active.event
         ? { id: active.event.id, name: active.event.name, venueName: active.event.venueName }
         : null;
       takenCards = cardsInUse(active.jobs);
       categories = cats;
+      returning = ret.items;
     } catch (err: any) {
       loadError = err?.message || tNow('Could not load the check-in form');
     } finally {
@@ -317,6 +366,65 @@
       </div>
     </div>
   {:else}
+    {#if returning.length}
+      <section id="returning" class="card p-5 mt-4 ring-1 ring-violet-200">
+        <h2 class="text-lg font-semibold flex items-center gap-2">
+          <RotateCcw size={20} class="text-violet-700" />
+          {$t('Returning from a previous session')}
+        </h2>
+        <p class="mt-1 text-sm text-slate-600">
+          {$t("These items were paused waiting for a part. When the visitor comes back, add the item to today's queue. The original record stays linked, so we can report how it ended.")}
+        </p>
+        {#if returning.length > 5}
+          <label class="relative block mt-3">
+            <span class="sr-only">{$t('Search returning items')}</span>
+            <Search size={16} class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input class="input pl-9" placeholder={$t('Search by name, item or part')} bind:value={returningSearch} />
+          </label>
+        {/if}
+        {#if returningError}<p class="mt-3 text-sm text-rose-700">{returningError}</p>{/if}
+        <ul class="mt-3 divide-y divide-slate-100">
+          {#each returningShown as item (item.id)}
+            <li class="py-3 flex flex-wrap items-center justify-between gap-3">
+              <div class="min-w-0">
+                <p class="font-medium text-slate-900">
+                  {item.customerName ?? $t('No name given')}
+                  <span class="font-normal text-slate-500">· {item.eventDate} · {item.jobNumber}</span>
+                </p>
+                <p class="text-sm text-slate-600">
+                  {item.itemDescription}{item.itemBrand ? ` · ${item.itemBrand}` : ''}{#if item.category} · {$t(item.category)}{/if}
+                </p>
+                {#if item.outcomeNotes}
+                  <p class="text-sm text-violet-800 mt-1 whitespace-pre-line">
+                    <span class="font-medium">{$t('Part needed:')}</span> {item.outcomeNotes}
+                  </p>
+                {/if}
+              </div>
+              {#if returningDone[item.id]}
+                <p class="text-sm text-emerald-800 flex items-center gap-1.5">
+                  <CheckCircle2 size={16} />
+                  <span>
+                    {$t('Added as job')}
+                    <a class="font-semibold underline" href={`/repairer/job/${returningDone[item.id].id}`}>{returningDone[item.id].jobNumber}</a>
+                  </span>
+                </p>
+              {:else}
+                <button
+                  class="btn-primary btn-sm"
+                  disabled={returningBusy === item.id}
+                  on:click={() => importReturning(item)}
+                >
+                  {returningBusy === item.id ? $t('Adding…') : $t("Add to today's queue")}
+                </button>
+              {/if}
+            </li>
+          {:else}
+            <li class="py-3 text-sm text-slate-500">{$t('Nobody matches that search.')}</li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
     {#if expected.length}
       <section class="card p-5 mt-4">
         <h2 class="text-lg font-semibold flex items-center gap-2"><CalendarClock size={20} /> Pre-registered for today</h2>

@@ -675,4 +675,25 @@ export const fr: Record<string, string> = {
     'Vous êtes déjà connecté en tant que {name} sur cet appareil.',
   'Continue to the repair queue': 'Continuer vers la file de réparation',
   'Choose another volunteer': 'Choisir un autre bénévole',
+
+  // ── Items returning from an earlier session ────────────────────────
+  'Returning from a previous session': 'Objets revenus d’une séance précédente',
+  "These items were paused waiting for a part. When the visitor comes back, add the item to today's queue. The original record stays linked, so we can report how it ended.":
+    'Ces objets attendaient une pièce. Quand le visiteur revient, ajoutez l’objet à la file du jour. L’enregistrement d’origine reste lié, pour pouvoir indiquer comment cela s’est terminé.',
+  'Search returning items': 'Rechercher parmi les objets de retour',
+  'Search by name, item or part': 'Rechercher par nom, objet ou pièce',
+  'No name given': 'Nom non renseigné',
+  'Part needed:': 'Pièce nécessaire :',
+  'Added as job': 'Ajouté sous le numéro',
+  "Add to today's queue": 'Ajouter à la file du jour',
+  'Adding…': 'Ajout en cours…',
+  'Could not add that item to the queue': 'Impossible d’ajouter cet objet à la file',
+  'Returning': 'Retour',
+  'Returning items ({n})': 'Objets de retour ({n})',
+  'Carried forward': 'Reporté à une séance suivante',
+  'This item was paused in job': 'Cet objet était en attente dans l’enregistrement',
+  'This item came back in job': 'Cet objet est revenu dans l’enregistrement',
+  'This item has been added to a later session. Carry on with the new job instead.':
+    'Cet objet a été ajouté à une séance suivante. Continuez avec le nouvel enregistrement.',
+  'Open the new job': 'Ouvrir le nouvel enregistrement',
 };

@@ -16,12 +16,14 @@
   import PatBadge from '$lib/components/PatBadge.svelte';
   import CardNumber from '$lib/components/CardNumber.svelte';
   import { WAIT_TONE_CLASS, firstName, minutesBetween, sessionTimes, statusLabel, waitTone, formatAgo, formatDuration } from '$lib/staff/queue';
-  import { CalendarClock, Camera, CheckCircle2, ChevronRight, Clock, Euro, RefreshCw, Search, UserPlus, Wrench, X } from 'lucide-svelte';
+  import { CalendarClock, Camera, CheckCircle2, ChevronRight, Clock, Euro, RefreshCw, RotateCcw, Search, UserPlus, Wrench, X } from 'lucide-svelte';
   import { currentLocale, t, tNow, translate } from '$lib/i18n';
 
   interface Job {
     id: string;
     jobNumber: string;
+    /** The earlier job this one came back from, if it was paused for a part. */
+    previousJobId: string | null;
     cardNumber: number | null;
     customerName: string | null;
     itemDescription: string;
@@ -46,6 +48,8 @@
     event: { id: string; name: string; venueName: string; startTime: string; endTime: string } | null;
     jobs: Job[];
     donationsTotal: number;
+    /** Items paused in an earlier session that can be added to this queue. */
+    returningCount: number;
   }
   interface NextSession {
     id: string;
@@ -263,7 +267,12 @@
       <h1 class="text-2xl md:text-3xl font-bold mt-1 truncate">{data.event.name}</h1>
       <p class="text-slate-600 text-sm">{data.event.venueName} · {sessionTimes(data.event.startTime, data.event.endTime)}</p>
     </div>
-    <div class="flex gap-2 shrink-0">
+    <div class="flex flex-wrap gap-2 shrink-0">
+      {#if data.returningCount}
+        <a href="/repairer/checkin" class="btn-secondary">
+          <RotateCcw size={18} /> {$t('Returning items ({n})', { n: data.returningCount })}
+        </a>
+      {/if}
       <a href="/repairer/checkin" class="btn-primary"><UserPlus size={18} /> {$t('Check in a visitor')}</a>
     </div>
   </header>
@@ -309,6 +318,7 @@
               <p class="text-sm text-slate-600 flex flex-wrap items-center gap-x-1.5">
                 <span class="font-mono">{j.jobNumber}</span>
                 <CardNumber number={j.cardNumber} />
+                {#if j.previousJobId}<span class="rounded px-1.5 py-0.5 font-medium bg-violet-100 text-violet-800">{$t('Returning')}</span>{/if}
                 {#if j.customerName}<span>· {firstName(j.customerName)}</span>{/if}
                 {#if repairerNames(j, myId)}<span>· {$t('with {name}', { name: repairerNames(j, myId) })}</span>{/if}
                 <span>· {$t('started {ago}', { ago: formatAgo(minutesBetween(j.acceptedAt ?? j.createdAt, now)) })}</span>
@@ -364,6 +374,7 @@
                 <p class="mt-0.5 text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span class="font-mono">{j.jobNumber}</span>
                   <CardNumber number={j.cardNumber} />
+                  {#if j.previousJobId}<span class="rounded px-1.5 py-0.5 font-medium bg-violet-100 text-violet-800">{$t('Returning')}</span>{/if}
                   {#if j.category}<span class="rounded px-1.5 py-0.5 font-medium" style="background-color: {j.categoryColour}22; color: {j.categoryColour}">{$t(j.category)}</span>{/if}
                   {#if j.customerName}<span>· {firstName(j.customerName)}</span>{/if}
                 </p>
@@ -424,6 +435,7 @@
               <p class="mt-0.5 text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span class="font-mono">{j.jobNumber}</span>
                 <CardNumber number={j.cardNumber} />
+                {#if j.previousJobId}<span class="rounded px-1.5 py-0.5 font-medium bg-violet-100 text-violet-800">{$t('Returning')}</span>{/if}
                 {#if j.category}<span class="rounded px-1.5 py-0.5 font-medium" style="background-color: {j.categoryColour}22; color: {j.categoryColour}">{$t(j.category)}</span>{/if}
                 {#if j.itemBrand}<span>{j.itemBrand}</span>{/if}
                 {#if j.customerName}<span>· {firstName(j.customerName)}</span>{/if}

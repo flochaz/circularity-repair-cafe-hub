@@ -102,18 +102,48 @@ they haven't already) and clicks **Accept** on the job. That:
 - Records who accepted it.
 - Shows them the full job details, photos, and a workspace for notes.
 
-When they're done, they pick one of three outcomes:
+When they're done, they pick one of four outcomes:
 
 - **Completed** — fixed it. They can record optional notes, parts used,
   and an estimated **kg of CO₂ saved** (used in the stats dashboard's
   environmental savings figure).
 - **Cannot repair** — diagnosed but not fixable today. Notes explain why
   (e.g. "PSU dead, replacement obsolete").
+- **Coming back with a part** — the visitor takes the item home and will
+  bring it back, with the part, to a later session. The note should say
+  which part. See [an item comes back](#an-item-comes-back-for-a-part).
 - **Release back to queue** — couldn't get to it; another volunteer can
   pick it up.
 
 They can also upload a "during" or "after" photo from the job page —
 useful for documenting the work or for stats reporting.
+
+### An item comes back for a part
+
+When a repair is paused as **Coming back with a part**, it stays in that
+session's history. On the day the visitor returns:
+
+1. Open **Check in a visitor** from the repair queue.
+2. At the top, under **Returning from a previous session**, find the item
+   (search by name, object or part if the list is long). The note shows the
+   part they were asked to bring.
+3. Press **Add to today's queue**.
+
+This creates a new job in today's session, linked to the original one. Nothing
+is retyped, and the original session keeps its own record. The original is
+marked **Collected**, because the visitor took it home to get the part; the
+new job carries what happens next. The return counts as a repair in today's
+session; the original stays in the earlier session's figures. The new job has
+a new job number and no card number; give the visitor a card as usual if your
+cafe uses them.
+
+On the original job page you can see which later job it became, and the new
+job shows the earlier session and the part needed. **Statistics → Back from
+standby** counts these returning items and how they ended: fixed, not fixed,
+still open or abandoned.
+
+An item paused in the *current* session is not in this list: use **They are
+back: carry on** on its job instead, so the repair stays in the same session.
 
 ### Admin overrides
 

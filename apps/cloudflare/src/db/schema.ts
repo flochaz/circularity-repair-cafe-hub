@@ -30,6 +30,7 @@ import {
   sqliteTable,
   text,
   unique,
+  uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 
 // ── Column helpers ───────────────────────────────────────────────────────────
@@ -445,6 +446,12 @@ export const repairJobs = sqliteTable(
     eventId: uuid('event_id')
       .notNull()
       .references(() => events.id),
+    /**
+     * When this repair is the return of an item paused in an earlier session,
+     * the original job. Null for an ordinary first visit. One original can
+     * have at most one follow-up. See migration 0021.
+     */
+    previousJobId: uuid('previous_job_id'),
     jobNumber: text('job_number').notNull().unique(),
     /** A short per-session number, for a reusable card. Optional. */
     cardNumber: integer('card_number'),
@@ -505,6 +512,7 @@ export const repairJobs = sqliteTable(
   },
   (t) => [
     index('idx_repair_jobs_event_id').on(t.eventId),
+    uniqueIndex('idx_repair_jobs_previous_job_id').on(t.previousJobId),
     index('idx_repair_jobs_status').on(t.status),
     index('idx_repair_jobs_repairer_id').on(t.repairerId),
     index('idx_repair_jobs_repairer2_id').on(t.repairer2Id),

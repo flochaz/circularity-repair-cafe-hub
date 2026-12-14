@@ -6,6 +6,12 @@ Notable changes to the Repair Café Hub. Newest first.
 
 ### Added
 
+- **Items coming back for a part can be carried into a later session.** The
+  check-in page lists items paused as **Coming back with a part**. Adding one
+  creates a new job in today's queue, linked to the original, so nothing is
+  retyped. The original session keeps its own record, and Statistics shows how
+  many returning items were fixed, not fixed, still open or abandoned. See
+  [Running an event day](./docs/05-running-an-event.md#an-item-comes-back-for-a-part).
 - **Newsletter subscribers can go straight to Yapla.** Yapla Newsletters runs
   on Cakemail, and the hub can now add the people who ticked the newsletter box
   to the cafe's Yapla list. Ending a session sends that session's opt-ins

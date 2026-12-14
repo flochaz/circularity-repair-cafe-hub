@@ -822,7 +822,12 @@ async function eventStats(eventId: string): Promise<{
       COUNT(*) AS repair_count,
       COUNT(*) FILTER (WHERE status = 'completed') AS completed,
       COUNT(*) FILTER (WHERE status = 'cannot_repair') AS cannot_repair,
-      COUNT(*) FILTER (WHERE status = 'awaiting_return') AS awaiting_return,
+      COUNT(*) FILTER (
+        WHERE status = 'awaiting_return'
+          AND NOT EXISTS (
+            SELECT 1 FROM repair_jobs child WHERE child.previous_job_id = repair_jobs.id
+          )
+      ) AS awaiting_return,
       COUNT(DISTINCT repairer_id) FILTER (WHERE repairer_id IS NOT NULL) AS volunteer_count,
       COALESCE(SUM(co2_saving_kg) FILTER (WHERE status = 'completed'), 0) AS savings_kg
     FROM repair_jobs

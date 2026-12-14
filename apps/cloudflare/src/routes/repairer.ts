@@ -1,7 +1,7 @@
 import type { App, HubReply, HubRequest } from '../lib/router.js';
-import { db } from '../db/index.js';
+import { db, isUniqueViolation } from '../db/index.js';
 import { cafes, events, preRegistrations, repairImages, repairJobs, skillCategories, users, venues } from '../db/schema.js';
-import { and, asc, count, desc, eq, or, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import {
   MAX_CO2_SAVING_KG,
@@ -13,7 +13,7 @@ import {
   patRecordSchema,
   type PatResult,
 } from '@circularity/shared';
-import { cafeFeatures } from '../services/preRegistration.js';
+import { cafeFeatures, retentionDate } from '../services/preRegistration.js';
 import { saveValidatedImage } from '../services/imageUpload.js';
 import { withJobNumber } from '../services/jobNumber.js';
 import { cardInUse, cardInUseError } from '../services/cardNumbers.js';
@@ -159,7 +159,7 @@ export async function repairerRoutes(app: App): Promise<void> {
       .orderBy(asc(events.date))
       .limit(1);
     if (rows.length === 0) {
-      return { event: null, jobs: [], counts: null, myJobs: [], donationsTotal: 0 };
+      return { event: null, jobs: [], counts: null, myJobs: [], donationsTotal: 0, returningCount: 0 };
     }
     const evt = rows[0].event;
     const repairer2 = alias(users, 'repairer2');
@@ -167,6 +167,7 @@ export async function repairerRoutes(app: App): Promise<void> {
       .select({
         id: repairJobs.id,
         jobNumber: repairJobs.jobNumber,
+        previousJobId: repairJobs.previousJobId,
         cardNumber: repairJobs.cardNumber,
         cardReturnedAt: repairJobs.cardReturnedAt,
         donationAmount: repairJobs.donationAmount,
@@ -217,13 +218,207 @@ export async function repairerRoutes(app: App): Promise<void> {
     const donationsTotal =
       Math.round(jobs.reduce((sum, j) => sum + (j.donationAmount == null ? 0 : Number(j.donationAmount)), 0) * 100) / 100;
 
+    // Items paused for a part in an earlier session that nobody has brought
+    // into this one yet. The queue shows a button when there are any.
+    const [{ n: returningCount }] = await db
+      .select({ n: count() })
+      .from(repairJobs)
+      .innerJoin(events, eq(events.id, repairJobs.eventId))
+      .where(
+        and(
+          eq(repairJobs.status, 'awaiting_return'),
+          ne(repairJobs.eventId, evt.id),
+          inArray(events.status, ['active', 'completed']),
+          sql`NOT EXISTS (SELECT 1 FROM repair_jobs child WHERE child.previous_job_id = ${repairJobs.id})`,
+        ),
+      );
+
     return {
       event: { ...evt, venueName: rows[0].venue.name },
       jobs,
       counts,
       donationsTotal,
+      returningCount: Number(returningCount ?? 0),
       myJobs: jobs.filter((j) => (j.repairerId === me.sub || j.repairer2Id === me.sub) && j.status === 'in_progress'),
     };
+  });
+
+  // Items left with us for a part in an earlier session. The check-in page
+  // lists them when the visitor comes back, so the item can join today's queue
+  // without retyping it.
+  app.get('/api/repairer/returning', async () => {
+    const [active] = await db
+      .select({ id: events.id })
+      .from(events)
+      .where(eq(events.status, 'active'))
+      .orderBy(asc(events.date))
+      .limit(1);
+    if (!active) return { items: [] };
+
+    const items = await db
+      .select({
+        id: repairJobs.id,
+        jobNumber: repairJobs.jobNumber,
+        customerName: repairJobs.customerName,
+        itemDescription: repairJobs.itemDescription,
+        itemBrand: repairJobs.itemBrand,
+        outcomeNotes: repairJobs.outcomeNotes,
+        createdAt: repairJobs.createdAt,
+        eventId: events.id,
+        eventName: events.name,
+        eventDate: events.date,
+        category: skillCategories.name,
+      })
+      .from(repairJobs)
+      .innerJoin(events, eq(events.id, repairJobs.eventId))
+      .leftJoin(skillCategories, eq(skillCategories.id, repairJobs.itemCategoryId))
+      .where(
+        and(
+          eq(repairJobs.status, 'awaiting_return'),
+          ne(repairJobs.eventId, active.id),
+          inArray(events.status, ['active', 'completed']),
+          sql`NOT EXISTS (SELECT 1 FROM repair_jobs child WHERE child.previous_job_id = ${repairJobs.id})`,
+        ),
+      )
+      .orderBy(asc(events.date), asc(repairJobs.createdAt));
+
+    return { items };
+  });
+
+  // Bring a paused item into the active session as a new job. The original
+  // stays in its own session, and the new row points at it, so both are kept
+  // and the statistics can report how the return ended.
+  app.post('/api/repairer/returning/:id/import', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    const me = request.auth!;
+
+    const [active] = await db
+      .select()
+      .from(events)
+      .where(eq(events.status, 'active'))
+      .orderBy(asc(events.date))
+      .limit(1);
+    if (!active) {
+      reply.code(400).send({ error: 'There is no active event to add the item to', code: 'event/not_active' });
+      return;
+    }
+
+    const [original] = await db
+      .select({ job: repairJobs, event: events })
+      .from(repairJobs)
+      .innerJoin(events, eq(events.id, repairJobs.eventId))
+      .where(eq(repairJobs.id, id))
+      .limit(1);
+    if (!original) {
+      reply.code(404).send({ error: 'Job not found', code: 'job/not_found' });
+      return;
+    }
+    // Check the link first: importing closes the original as collected, so a
+    // second tap on a stale page should still say "already imported" rather
+    // than "not waiting for a part".
+    const [already] = await db
+      .select({ id: repairJobs.id, jobNumber: repairJobs.jobNumber })
+      .from(repairJobs)
+      .where(eq(repairJobs.previousJobId, original.job.id))
+      .limit(1);
+    if (already) {
+      reply.code(409).send({
+        error: 'That item is already in a later session',
+        code: 'returning/already_imported',
+        jobId: already.id,
+        jobNumber: already.jobNumber,
+      });
+      return;
+    }
+
+    if (original.job.status !== 'awaiting_return') {
+      reply.code(409).send({
+        error: 'This item is not waiting for a part',
+        code: 'returning/not_awaiting',
+      });
+      return;
+    }
+    if (original.job.eventId === active.id) {
+      reply.code(409).send({
+        error: 'This item is paused in the current session. Use "They are back: carry on" instead.',
+        code: 'returning/current_event',
+      });
+      return;
+    }
+
+    const features = await cafeFeatures();
+    // Keep the visitor's details only when they agreed to us storing them.
+    const keepVisitor = original.job.gdprConsent;
+    const customerToken = randomToken(16);
+
+    let created;
+    try {
+      [created] = await withJobNumber((jobNumber) =>
+        db
+          .insert(repairJobs)
+          .values({
+            eventId: active.id,
+            jobNumber,
+            previousJobId: original.job.id,
+            customerName: keepVisitor ? original.job.customerName : null,
+            customerContact: keepVisitor ? original.job.customerContact : null,
+            customerEmail: keepVisitor ? original.job.customerEmail : null,
+            customerPostalCode: keepVisitor ? original.job.customerPostalCode : null,
+            customerCity: keepVisitor ? original.job.customerCity : null,
+            customerToken,
+            itemDescription: original.job.itemDescription,
+            itemCategoryId: original.job.itemCategoryId,
+            itemBrand: original.job.itemBrand,
+            weightKg: original.job.weightKg,
+            faultDescription: original.job.faultDescription,
+            // They came back, so this attempt is not their first visit.
+            isFirstVisit: features.askFirstVisitEnabled ? false : null,
+            gdprConsent: keepVisitor,
+            co2FactorId: original.job.co2FactorId,
+            isElectrical: original.job.isElectrical,
+            dataRetentionDate: retentionDate(features.dataRetentionDays),
+          })
+          .returning(),
+      );
+    } catch (err) {
+      // Two volunteers can press the button at once; the unique link stops
+      // the second one and we answer the same way as the check above.
+      if (isUniqueViolation(err, 'repair_jobs.previous_job_id')) {
+        reply.code(409).send({
+          error: 'That item is already in a later session',
+          code: 'returning/already_imported',
+        });
+        return;
+      }
+      throw err;
+    }
+
+    // The visitor took the item home to get the part, and has now brought it
+    // back. Close the earlier attempt as collected so its tracking link no
+    // longer says "waiting for your next visit"; the link to this new job
+    // keeps the two together.
+    // Leave completedAt empty: this attempt was paused, not repaired, and a
+    // date here would count the weeks between visits as repair time.
+    await db
+      .update(repairJobs)
+      .set({ status: 'returned', updatedAt: new Date() })
+      .where(eq(repairJobs.id, original.job.id));
+
+    await audit({
+      request,
+      actorId: me.sub,
+      actorType: me.role,
+      action: 'repair.standby_imported',
+      entityType: 'repair_job',
+      entityId: created.id,
+      metadata: {
+        previousJobId: original.job.id,
+        previousJobNumber: original.job.jobNumber,
+        eventId: active.id,
+      },
+    });
+
+    return { id: created.id, jobNumber: created.jobNumber, eventId: active.id };
   });
 
   // Staff-assisted check-in. Lets a logged-in repairer register an item on
@@ -407,7 +602,49 @@ export async function repairerRoutes(app: App): Promise<void> {
       .where(eq(preRegistrations.repairJobId, id))
       .limit(1);
 
-    return { ...rows[0], job: withoutVisitorToken(job), images, pat, preRegistration: pre ?? null };
+    // The session this item came back from, and the session it went on to.
+    // Both are summaries: the page shows the part needed and a link, not a
+    // second copy of the visitor's details.
+    const previousRows = job.previousJobId
+      ? await db
+          .select({
+            id: repairJobs.id,
+            jobNumber: repairJobs.jobNumber,
+            status: repairJobs.status,
+            outcomeNotes: repairJobs.outcomeNotes,
+            itemDescription: repairJobs.itemDescription,
+            createdAt: repairJobs.createdAt,
+            eventName: events.name,
+            eventDate: events.date,
+          })
+          .from(repairJobs)
+          .innerJoin(events, eq(events.id, repairJobs.eventId))
+          .where(eq(repairJobs.id, job.previousJobId))
+          .limit(1)
+      : [];
+    const followUpRows = await db
+      .select({
+        id: repairJobs.id,
+        jobNumber: repairJobs.jobNumber,
+        status: repairJobs.status,
+        createdAt: repairJobs.createdAt,
+        eventName: events.name,
+        eventDate: events.date,
+      })
+      .from(repairJobs)
+      .innerJoin(events, eq(events.id, repairJobs.eventId))
+      .where(eq(repairJobs.previousJobId, id))
+      .limit(1);
+
+    return {
+      ...rows[0],
+      job: withoutVisitorToken(job),
+      images,
+      pat,
+      preRegistration: pre ?? null,
+      previousJob: previousRows[0] ?? null,
+      followUpJob: followUpRows[0] ?? null,
+    };
   });
 
   // Correct the details of an existing repair, whatever its status. This is

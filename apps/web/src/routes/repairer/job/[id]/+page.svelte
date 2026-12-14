@@ -25,7 +25,7 @@
   import CardNumber from '$lib/components/CardNumber.svelte';
   import { clockTime, firstName, minutesBetween, statusLabel, formatDuration } from '$lib/staff/queue';
   import { PAT_RESULTS, type PatResult } from '@circularity/shared';
-  import { ArrowLeft, Camera as CameraIcon, CheckCircle2, ChevronDown, NotebookPen, Package, Pencil, User, UserX, XCircle, Zap } from 'lucide-svelte';
+  import { ArrowLeft, Camera as CameraIcon, CheckCircle2, ChevronDown, NotebookPen, Package, Pencil, RotateCcw, User, UserX, XCircle, Zap } from 'lucide-svelte';
   import { t, tNow } from '$lib/i18n';
 
   $: id = $page.params.id;
@@ -50,6 +50,26 @@
     } | null;
     /** Set when the visitor pre-registered the item before the session. */
     preRegistration: { researchNotes: string | null; repairerName: string | null; createdAt: string } | null;
+    /** The earlier job this item came back from, when it was paused for a part. */
+    previousJob: {
+      id: string;
+      jobNumber: string;
+      status: string;
+      outcomeNotes: string | null;
+      itemDescription: string;
+      createdAt: string;
+      eventName: string;
+      eventDate: string;
+    } | null;
+    /** The later job this item was carried into, for the original record. */
+    followUpJob: {
+      id: string;
+      jobNumber: string;
+      status: string;
+      createdAt: string;
+      eventName: string;
+      eventDate: string;
+    } | null;
   }
 
   type Outcome = 'completed' | 'cannot_repair' | 'awaiting_return' | 'abandoned';
@@ -139,6 +159,16 @@
       ? [...editCategories, current].sort((a, b) => a.name.localeCompare(b.name))
       : editCategories;
   })();
+
+  /** A session date, stored as YYYY-MM-DD, in the reader's language. */
+  function prettyDay(iso: string | null | undefined): string {
+    if (!iso) return '';
+    return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+  }
 
   async function load() {
     try {
@@ -525,6 +555,40 @@
         </dl>
       </header>
 
+      {#if detail.previousJob}
+        <section class="card p-5 ring-1 ring-violet-200">
+          <h2 class="font-semibold flex items-center gap-2">
+            <RotateCcw size={18} class="text-violet-700" />
+            {$t('Returning from a previous session')}
+          </h2>
+          <p class="mt-1 text-sm text-slate-600">
+            {$t('This item was paused in job')}
+            <a class="font-semibold underline" href={`/repairer/job/${detail.previousJob.id}`}>{detail.previousJob.jobNumber}</a>
+            · {detail.previousJob.eventName} · {prettyDay(detail.previousJob.eventDate)}
+          </p>
+          {#if detail.previousJob.outcomeNotes}
+            <p class="mt-2 text-sm text-slate-800 whitespace-pre-line">
+              <span class="font-medium">{$t('Part needed:')}</span> {detail.previousJob.outcomeNotes}
+            </p>
+          {/if}
+        </section>
+      {/if}
+
+      {#if detail.followUpJob}
+        <section class="card p-5">
+          <h2 class="font-semibold flex items-center gap-2">
+            <RotateCcw size={18} class="text-slate-500" />
+            {$t('Carried forward')}
+          </h2>
+          <p class="mt-1 text-sm text-slate-600">
+            {$t('This item came back in job')}
+            <a class="font-semibold underline" href={`/repairer/job/${detail.followUpJob.id}`}>{detail.followUpJob.jobNumber}</a>
+            · {detail.followUpJob.eventName} · {prettyDay(detail.followUpJob.eventDate)}
+          </p>
+          <p class="mt-2"><span class="badge badge-{detail.followUpJob.status}">{statusLabel(detail.followUpJob.status)}</span></p>
+        </section>
+      {/if}
+
       {#if editing}
         <form class="card p-5 space-y-4" on:submit|preventDefault={saveEdit}>
           <div class="flex items-center justify-between gap-2">
@@ -688,7 +752,17 @@
         </section>
       {/if}
 
-      {#if status === 'waiting'}
+      {#if detail.followUpJob && (status === 'waiting' || status === 'awaiting_return')}
+        <section class="card p-5">
+          <h2 class="font-semibold">{$t('Carried forward')}</h2>
+          <p class="mt-1 text-sm text-slate-600">
+            {$t('This item has been added to a later session. Carry on with the new job instead.')}
+          </p>
+          {#if detail.followUpJob}
+            <a class="btn-primary w-full mt-4" href={`/repairer/job/${detail.followUpJob.id}`}>{$t('Open the new job')}</a>
+          {/if}
+        </section>
+      {:else if status === 'waiting'}
         <section class="card p-5">
           <h2 class="font-semibold">{$t('Waiting for a repairer')}</h2>
           <p class="mt-1 text-sm text-slate-600">{$t('Start it and it is yours. Nobody else will pick it up.')}</p>
