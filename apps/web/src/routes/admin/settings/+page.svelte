@@ -1530,7 +1530,8 @@
                 <code class="rounded bg-white px-1">contacts:read</code>,
                 <code class="rounded bg-white px-1">campaigns:read</code>,
                 <code class="rounded bg-white px-1">reports:read</code>,
-                <code class="rounded bg-white px-1">emailapi:send</code> and
+                <code class="rounded bg-white px-1">emailapi:send</code>,
+                <code class="rounded bg-white px-1">emailapi:read</code> and
                 <code class="rounded bg-white px-1">senders:read</code> scopes.
               </p>
               {#if automationStatus.tokenUnreadable}

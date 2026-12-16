@@ -54,6 +54,11 @@ Notable changes to the Repair Café Hub. Newest first.
 - **Choose who receives a volunteer invitation.** The **Invite volunteers**
   button on a session opens a picker with active volunteers, search, select all
   and a 40-person limit. Only the ticked people get the email.
+- **Invitation delivery status.** Each invitation email is recorded with its
+  Cakemail email id. The session page lists invitations as Processing,
+  Delivered, Bounced, Rejected, Failed, Spam complaint or Unsubscribed, and
+  **Check delivery status** refreshes pending ones from Cakemail's Email API.
+  This needs the `emailapi:read` scope.
 
 ## 1.14.0 (23 October 2026)
 

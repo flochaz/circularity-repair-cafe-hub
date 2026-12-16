@@ -288,6 +288,15 @@ export interface CakemailContactPage {
   contacts: CakemailContact[];
 }
 
+export interface CakemailEmailStatus {
+  status: string;
+  hardBounced: boolean;
+  softBounced: boolean;
+  unsubscribed: boolean;
+  reportedAsSpam: boolean;
+  provider: string | null;
+}
+
 async function getJson<T>(auth: CakemailAuth, path: string, params: Record<string, string> = {}): Promise<T> {
   const url = new URL(`${API_BASE}${path}`);
   if (auth.accountId) url.searchParams.set('account_id', String(auth.accountId));
@@ -317,6 +326,28 @@ async function getJson<T>(auth: CakemailAuth, path: string, params: Record<strin
 function asNumber(value: unknown): number {
   const n = Number(value);
   return Number.isFinite(n) ? n : 0;
+}
+
+/** Current delivery status of one Email API message. Needs emailapi:read. */
+export async function getCakemailEmailStatus(emailId: string): Promise<CakemailEmailStatus> {
+  const auth = await cakemailAuth();
+  if (!auth) throw new CakemailError('Cakemail is not set up', null);
+  const body = await getJson<{
+    status?: unknown;
+    hard_bounced?: unknown;
+    soft_bounced?: unknown;
+    unsubscribed?: unknown;
+    reported_as_spam?: unknown;
+    provider?: unknown;
+  }>(auth, `/v2/emails/${encodeURIComponent(emailId)}`);
+  return {
+    status: typeof body.status === 'string' ? body.status : 'unknown',
+    hardBounced: body.hard_bounced === true,
+    softBounced: body.soft_bounced === true,
+    unsubscribed: body.unsubscribed === true,
+    reportedAsSpam: body.reported_as_spam === true,
+    provider: typeof body.provider === 'string' ? body.provider : null,
+  };
 }
 
 /** Recently delivered campaigns for this list, newest first. */

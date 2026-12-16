@@ -62,6 +62,7 @@ need the Yapla Plus plan for this.
    - `campaigns:read` for recent campaigns.
    - `reports:read` for open rates and list size.
    - `emailapi:send` for volunteer invitations.
+   - `emailapi:read` for checking invitation delivery status.
    - `senders:read` so the hub can list your senders.
 4. Copy the token. Yapla shows it only once.
 5. In the hub, open **Settings > Automations**.
@@ -155,6 +156,12 @@ one template can create many dates at once. Open a session and click
 **Invite volunteers** when you are ready. It opens a list of active volunteers:
 tick the people you want, up to 40, and press **Send invites**. The same button
 sends the invitation again if somebody missed it.
+
+After sending, the session page lists each invitation under **Invitation
+emails**. New emails start as **Processing**. Press **Check delivery status**
+to refresh them from Cakemail. Delivered, bounced, rejected, failed, spam and
+unsubscribed are shown with their Cakemail detail. The check refreshes at most
+20 pending emails at a time, so press it again if more are waiting.
 
 Three limits:
 

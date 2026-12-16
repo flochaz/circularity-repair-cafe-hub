@@ -25,6 +25,9 @@
   let inviteSearch = '';
   let inviteBusy = false;
   let inviteError = '';
+  let inviteCheckBusy = false;
+  let inviteCheckMessage = '';
+  let inviteCheckError = '';
   let activeInviteUsers: any[] = [];
   let filteredInviteUsers: any[] = [];
 
@@ -196,18 +199,68 @@
         errors: Array<{ email: string; message: string }>;
       }>(`/api/admin/events/${id}/invites`, { method: 'POST', json: { userIds: inviteSelection } });
       inviteModalOpen = false;
+      await load();
       if (res.recipients === 0) {
         alert('None of the selected volunteers are active or have an email address.');
       } else if (res.failed > 0) {
-        alert(`Sent ${res.sent} of ${res.recipients} invitations. ${res.errors[0]?.message ?? 'Some emails failed.'}`);
+        alert(`Cakemail accepted ${res.sent} of ${res.recipients} invitations. ${res.errors[0]?.message ?? 'Some emails failed.'}`);
       } else {
-        alert(`Sent ${res.sent} volunteer ${res.sent === 1 ? 'invitation' : 'invitations'}.`);
+        alert(`Cakemail accepted ${res.sent} volunteer ${res.sent === 1 ? 'invitation' : 'invitations'}. Delivery status is shown below.`);
       }
     } catch (err: any) {
       inviteError = err?.message || 'Could not send the invitations';
     } finally {
       inviteBusy = false;
     }
+  }
+  async function checkInvites() {
+    inviteCheckBusy = true;
+    inviteCheckError = '';
+    inviteCheckMessage = '';
+    try {
+      const res = await api<{ invitations: any[]; checked: number; pending: number; error: string | null }>(
+        `/api/admin/events/${id}/invites/refresh`,
+        { method: 'POST', json: {} },
+      );
+      detail = { ...detail, invitations: res.invitations };
+      if (res.error) inviteCheckError = res.error;
+      const parts = [`Checked ${res.checked} ${res.checked === 1 ? 'email' : 'emails'}.`];
+      if (res.pending > 0) {
+        parts.push(`${res.pending} still processing.${res.checked >= 20 ? ' Click again to check more.' : ''}`);
+      } else {
+        parts.push('All statuses are final.');
+      }
+      inviteCheckMessage = parts.join(' ');
+    } catch (err: any) {
+      inviteCheckError = err?.message || 'Could not check the invitation statuses';
+    } finally {
+      inviteCheckBusy = false;
+    }
+  }
+  function inviteStatusLabel(status: string): string {
+    switch (status) {
+      case 'processing': return 'Processing';
+      case 'delivered': return 'Delivered';
+      case 'bounced': return 'Bounced';
+      case 'rejected': return 'Rejected';
+      case 'failed': return 'Failed';
+      case 'error': return 'Error';
+      case 'spam': return 'Spam complaint';
+      case 'unsubscribed': return 'Unsubscribed';
+      default: return status;
+    }
+  }
+  function inviteStatusClass(status: string): string {
+    if (status === 'delivered') return 'bg-emerald-50 text-emerald-800';
+    if (status === 'processing') return 'bg-amber-50 text-amber-800';
+    if (status === 'bounced') return 'bg-orange-50 text-orange-800';
+    if (status === 'rejected' || status === 'failed' || status === 'error' || status === 'spam') return 'bg-rose-50 text-rose-800';
+    return 'bg-slate-100 text-slate-600';
+  }
+  function formatWhen(value: string | number | null): string {
+    if (!value) return '-';
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString();
   }
   async function regenerate() {
     await api(`/api/admin/events/${id}/regenerate-qr`, { method: 'POST', json: {} });
@@ -379,6 +432,52 @@
       {/each}
     </div>
   </section>
+
+  {#if detail.invitations && detail.invitations.length > 0}
+    <section class="mt-6">
+      <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-lg font-semibold">Invitation emails ({detail.invitations.length})</h2>
+        <button class="btn-secondary btn-sm" type="button" on:click={checkInvites} disabled={inviteCheckBusy}>
+          {#if inviteCheckBusy}<Loader2 class="animate-spin" size={14} />{:else}<RotateCw size={14} />{/if}
+          Check delivery status
+        </button>
+      </div>
+      {#if inviteCheckMessage}<p class="mb-2 text-sm text-slate-600">{inviteCheckMessage}</p>{/if}
+      {#if inviteCheckError}<p class="mb-2 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{inviteCheckError}</p>{/if}
+      <div class="card overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead class="bg-slate-50 text-left text-slate-600">
+            <tr>
+              <th class="px-3 py-2">Volunteer</th>
+              <th class="px-3 py-2">Sent</th>
+              <th class="px-3 py-2">Status</th>
+              <th class="px-3 py-2">Detail</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            {#each detail.invitations as invite}
+              <tr>
+                <td class="px-3 py-2">
+                  <span class="font-medium text-slate-900">{invite.name ?? ''}</span>
+                  <span class="block text-xs text-slate-500">{invite.email}</span>
+                </td>
+                <td class="px-3 py-2 text-slate-500">{formatWhen(invite.sentAt)}</td>
+                <td class="px-3 py-2">
+                  <span class="inline-flex rounded-full px-2 py-0.5 text-xs font-medium {inviteStatusClass(invite.status)}">
+                    {inviteStatusLabel(invite.status)}
+                  </span>
+                </td>
+                <td class="px-3 py-2 text-xs text-slate-500">{invite.error ?? invite.providerStatus ?? '-'}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-2 text-xs text-slate-500">
+        Statuses come from Cakemail's Email API. A new email starts as Processing. Use Check delivery status to refresh it.
+      </p>
+    </section>
+  {/if}
 
   <section class="mt-6">
     <h2 class="text-lg font-semibold mb-2">Repair jobs ({detail.jobs.length})</h2>

@@ -76,6 +76,16 @@ function cakemail() {
         data: [{ id: 'sender-1', name: 'Tinkerton Repair Cafe', email: 'hello@example.org', confirmed: true }],
       });
     }
+    if (method === 'GET' && url.includes('/v2/emails/')) {
+      return Response.json({
+        status: 'delivered',
+        hard_bounced: false,
+        soft_bounced: false,
+        unsubscribed: false,
+        reported_as_spam: false,
+        provider: 'Gmail',
+      });
+    }
     if (url.includes('/v2/emails')) {
       return Response.json({ submitted: true, data: { id: 'email-1', status: 'queued' } }, { status: 201 });
     }
@@ -228,6 +238,71 @@ describe('volunteer invitations', () => {
       }),
     );
     expect(empty.status).toBe(400);
+  });
+
+  it('records invitation delivery status and refreshes it from Cakemail', async () => {
+    await saveSettings({ inviteOnCreate: false });
+    const user = await call('/api/admin/users', {
+      token: admin,
+      json: { email: 'status-volunteer@example.org', displayName: 'Status Volunteer', role: 'repairer' },
+    });
+    const created = await withCakemail(() => createEvent('Delivery status session'));
+    cakemail();
+    const sent = await withCakemail(() =>
+      call(`/api/admin/events/${created.body.id}/invites`, {
+        method: 'POST',
+        token: admin,
+        json: { userIds: [user.body.user.id] },
+      }),
+    );
+    expect(sent.status).toBe(200);
+
+    const detail = await call(`/api/admin/events/${created.body.id}`, { token: admin });
+    expect(detail.body.invitations[0]).toMatchObject({
+      email: 'status-volunteer@example.org',
+      status: 'processing',
+      emailId: 'email-1',
+    });
+
+    cakemail();
+    const refreshed = await withCakemail(() =>
+      call(`/api/admin/events/${created.body.id}/invites/refresh`, { method: 'POST', token: admin, json: {} }),
+    );
+    expect(refreshed.status).toBe(200);
+    expect(refreshed.body.checked).toBe(1);
+    expect(refreshed.body.pending).toBe(0);
+    expect(refreshed.body.invitations[0]).toMatchObject({
+      email: 'status-volunteer@example.org',
+      status: 'delivered',
+      providerStatus: 'delivered',
+    });
+  });
+
+  it('shows a rejected invitation instead of calling it sent', async () => {
+    await saveSettings({ inviteOnCreate: false });
+    const user = await call('/api/admin/users', {
+      token: admin,
+      json: { email: 'rejected-volunteer@example.org', displayName: 'Rejected Volunteer', role: 'repairer' },
+    });
+    const created = await withCakemail(() => createEvent('Rejected invitation session'));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      Response.json({ submitted: false, data: { id: 'email-rejected', status: 'rejected' } }, { status: 201 }),
+    );
+    const sent = await withCakemail(() =>
+      call(`/api/admin/events/${created.body.id}/invites`, {
+        method: 'POST',
+        token: admin,
+        json: { userIds: [user.body.user.id] },
+      }),
+    );
+    expect(sent.status).toBe(200);
+    expect(sent.body).toMatchObject({ sent: 0, failed: 1 });
+    const detail = await call(`/api/admin/events/${created.body.id}`, { token: admin });
+    expect(detail.body.invitations[0]).toMatchObject({
+      email: 'rejected-volunteer@example.org',
+      status: 'rejected',
+      emailId: 'email-rejected',
+    });
   });
 
   it('sends a test to the admin and reports the Cakemail status', async () => {

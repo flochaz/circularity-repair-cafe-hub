@@ -52,6 +52,7 @@ export const BACKUP_TABLE_ORDER = [
   'co2_factors',
   'event_templates',
   'events',
+  'event_invitations',
   'repairer_events',
   'repair_jobs',
   'repair_images',

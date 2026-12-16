@@ -12,11 +12,17 @@
 //  The settings, including the sender and the wording, live in the cafe's
 //  `automations` blob. See Settings > Automations.
 // =============================================================================
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import { readAutomationSettings, type AutomationSettings } from '@circularity/shared';
 import { db } from '../db/index.js';
-import { cafes, events, users, venues } from '../db/schema.js';
-import { CakemailError, sendCakemailEmail, type CakemailAuth } from './cakemail.js';
+import { cafes, eventInvitations, events, users, venues } from '../db/schema.js';
+import {
+  CakemailError,
+  getCakemailEmailStatus,
+  sendCakemailEmail,
+  type CakemailAuth,
+  type CakemailEmailStatus,
+} from './cakemail.js';
 import { readCakemailSettings } from './cakemailSettings.js';
 import { ensureSignupBoard } from './rota.js';
 import { localToday } from '../lib/dates.js';
@@ -39,6 +45,7 @@ export class InviteError extends Error {
 }
 
 export interface InviteRecipient {
+  id: string;
   email: string;
   name: string;
 }
@@ -100,7 +107,7 @@ export async function inviteRecipients(
     const email = row.email.trim().toLowerCase();
     if (!email || seen.has(email)) continue;
     seen.add(email);
-    recipients.push({ email, name: row.name });
+    recipients.push({ id: row.id, email, name: row.name });
   }
   return recipients;
 }
@@ -178,23 +185,61 @@ export async function sendVolunteerInvites(
   let sent = 0;
   let failed = 0;
   const errors: Array<{ email: string; message: string }> = [];
-  for (const person of recipients) {
-    try {
-      await sendCakemailEmail({
-        to: person.email,
-        subject: fillInviteTemplate(settings.inviteSubject, { ...values, volunteer: person.name }),
-        text: fillInviteTemplate(settings.inviteBody, { ...values, volunteer: person.name }),
-        senderId: settings.inviteSenderId!,
-        senderName: cafe.name,
-        replyTo: settings.inviteReplyTo,
-      }, auth);
-      sent++;
-    } catch (err) {
-      // A bad token or a missing permission will fail for everybody. Stop
-      // rather than making the same failing request for every volunteer.
-      if (err instanceof CakemailError && (err.status === 401 || err.status === 403 || err.status === 404 || err.status === 429)) throw err;
-      failed++;
-      errors.push({ email: person.email, message: err instanceof CakemailError ? err.message : 'Could not send the email' });
+  const records: Array<typeof eventInvitations.$inferInsert> = [];
+  try {
+    for (const person of recipients) {
+      try {
+        const result = await sendCakemailEmail(
+          {
+            to: person.email,
+            subject: fillInviteTemplate(settings.inviteSubject, { ...values, volunteer: person.name }),
+            text: fillInviteTemplate(settings.inviteBody, { ...values, volunteer: person.name }),
+            senderId: settings.inviteSenderId!,
+            senderName: cafe.name,
+            replyTo: settings.inviteReplyTo,
+          },
+          auth,
+        );
+        sent++;
+        records.push({
+          eventId,
+          userId: person.id,
+          email: person.email,
+          name: person.name,
+          emailId: result.id,
+          status: 'processing',
+          providerStatus: result.status,
+          sentAt: new Date(),
+        });
+      } catch (err) {
+        // A bad token or a missing permission will fail for everybody. Stop
+        // rather than making the same failing request for every volunteer.
+        if (err instanceof CakemailError && (err.status === 401 || err.status === 403 || err.status === 404 || err.status === 429)) throw err;
+        failed++;
+        const message = err instanceof CakemailError ? err.message : 'Could not send the email';
+        errors.push({ email: person.email, message });
+        records.push({
+          eventId,
+          userId: person.id,
+          email: person.email,
+          name: person.name,
+          emailId: err instanceof CakemailError ? err.emailId : null,
+          status: err instanceof CakemailError && err.emailStatus === 'rejected' ? 'rejected' : 'failed',
+          providerStatus: err instanceof CakemailError ? err.emailStatus : null,
+          error: message,
+          sentAt: new Date(),
+        });
+      }
+    }
+  } finally {
+    if (records.length > 0) {
+      try {
+        await db.insert(eventInvitations).values(records);
+      } catch (err) {
+        // The emails are already on their way. A logging failure must not turn
+        // a successful send into an error.
+        console.warn('Could not save invitation delivery records', err);
+      }
     }
   }
 
@@ -206,6 +251,115 @@ export async function sendVolunteerInvites(
     failed,
     signupUrl: board.shareUrl,
     errors,
+  };
+}
+
+/** All recorded invitation emails for a session, newest first. */
+export async function listEventInvitations(eventId: string) {
+  return db
+    .select()
+    .from(eventInvitations)
+    .where(eq(eventInvitations.eventId, eventId))
+    .orderBy(desc(eventInvitations.sentAt))
+    .limit(200);
+}
+
+function mapInviteStatus(detail: CakemailEmailStatus): string {
+  if (detail.hardBounced || detail.softBounced) return 'bounced';
+  if (detail.reportedAsSpam) return 'spam';
+  if (detail.unsubscribed) return 'unsubscribed';
+  switch (detail.status) {
+    case 'delivered':
+    case 'open':
+    case 'click':
+      return 'delivered';
+    case 'bounce':
+      return 'bounced';
+    case 'rejected':
+      return 'rejected';
+    case 'error':
+      return 'error';
+    case 'spam':
+      return 'spam';
+    case 'unsubscribe':
+    case 'global_unsubscribe':
+      return 'unsubscribed';
+    default:
+      return 'processing';
+  }
+}
+
+export interface InviteCheckResult {
+  invitations: Array<typeof eventInvitations.$inferSelect>;
+  /** How many statuses were refreshed from Cakemail. */
+  checked: number;
+  /** How many invitations are still processing. */
+  pending: number;
+  /** A reason the check stopped early, or null. */
+  error: string | null;
+}
+
+/**
+ * Refresh pending invitation statuses. At most 20 are checked per call, with a
+ * small pause, to stay inside Cakemail's status API rate limit.
+ */
+export async function refreshEventInvitations(eventId: string): Promise<InviteCheckResult> {
+  const [event] = await db.select({ id: events.id }).from(events).where(eq(events.id, eventId)).limit(1);
+  if (!event) throw new InviteError('Event not found', 'event/not_found');
+  const settings = await readCakemailSettings();
+  if (!settings.token) throw new InviteError('Set the Cakemail token in Settings > Automations first', 'invite/no_token');
+
+  const rows = await db
+    .select()
+    .from(eventInvitations)
+    .where(and(eq(eventInvitations.eventId, eventId), eq(eventInvitations.status, 'processing')))
+    .orderBy(desc(eventInvitations.sentAt))
+    .limit(20);
+
+  let checked = 0;
+  let error: string | null = null;
+  for (const row of rows) {
+    if (!row.emailId) continue;
+    try {
+      const detail = await getCakemailEmailStatus(row.emailId);
+      await db
+        .update(eventInvitations)
+        .set({
+          status: mapInviteStatus(detail),
+          providerStatus: detail.status,
+          error: null,
+          checkedAt: new Date(),
+          updatedAt: new Date(),
+        })
+        .where(eq(eventInvitations.id, row.id));
+      checked++;
+    } catch (err) {
+      if (err instanceof CakemailError && err.status === 404) {
+        await db
+          .update(eventInvitations)
+          .set({
+            status: 'error',
+            providerStatus: 'not_found',
+            error: 'Cakemail did not find this email',
+            checkedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(eventInvitations.id, row.id));
+        checked++;
+      } else {
+        error = err instanceof CakemailError ? err.message : 'Could not check an email status';
+        break;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+
+  const invitations = await listEventInvitations(eventId);
+  return {
+    invitations,
+    checked,
+    pending: invitations.filter((row) => row.status === 'processing').length,
+    error,
   };
 }
 

@@ -366,6 +366,32 @@ export const events = sqliteTable(
   ],
 );
 
+/** Volunteer invitation emails, with the Cakemail id and delivery status. */
+export const eventInvitations = sqliteTable(
+  'event_invitations',
+  {
+    id: uuid('id').primaryKey().$defaultFn(newId),
+    eventId: uuid('event_id')
+      .notNull()
+      .references(() => events.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    email: text('email').notNull(),
+    name: text('name'),
+    /** Cakemail Email API id, when the request was accepted. */
+    emailId: text('email_id'),
+    /** processing, delivered, bounced, rejected, failed, error, spam or unsubscribed. */
+    status: text('status').notNull().default('processing'),
+    /** The raw Cakemail status, or the submission status. */
+    providerStatus: text('provider_status'),
+    error: text('error'),
+    sentAt: timestamp('sent_at').notNull().$defaultFn(() => new Date()),
+    checkedAt: timestamp('checked_at'),
+    createdAt: timestamp('created_at').notNull().$defaultFn(() => new Date()),
+    updatedAt: timestamp('updated_at').notNull().$defaultFn(() => new Date()),
+  },
+  (t) => [index('idx_event_invitations_event').on(t.eventId, t.sentAt)],
+);
+
 export const repairerEvents = sqliteTable(
   'repairer_events',
   {

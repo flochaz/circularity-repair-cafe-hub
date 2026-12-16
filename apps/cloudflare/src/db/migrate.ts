@@ -45,6 +45,7 @@ import m0019Automations from './migrations/0019_automations.js';
 import m0020StationRefresh from './migrations/0020_station_refresh.js';
 import m0021Returning from './migrations/0021_returning_jobs.js';
 import m0022Insights from './migrations/0022_visitor_insights.js';
+import m0023EventInvitations from './migrations/0023_event_invitations.js';
 
 const MIGRATIONS: Array<{ id: string; sql: string }> = [
   { id: '0001_init', sql: m0001 },
@@ -73,6 +74,7 @@ const MIGRATIONS: Array<{ id: string; sql: string }> = [
   { id: '0020_station_refresh', sql: m0020StationRefresh },
   { id: '0021_returning_jobs', sql: m0021Returning },
   { id: '0022_visitor_insights', sql: m0022Insights },
+  { id: '0023_event_invitations', sql: m0023EventInvitations },
 ];
 
 /** Split a migration into statements. Our SQL never puts ";" inside a string. */

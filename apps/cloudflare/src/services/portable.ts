@@ -52,6 +52,7 @@ const BACKUP_TABLES: SQLiteTable[] = [
   schema.co2Factors,
   schema.eventTemplates,
   schema.events,
+  schema.eventInvitations,
   schema.repairerEvents,
   schema.repairJobs,
   schema.repairImages,

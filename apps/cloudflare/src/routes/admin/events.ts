@@ -11,7 +11,13 @@ import { env } from '../../env.js';
 import { deleteImage } from '../../services/imageUpload.js';
 import { CakemailError } from '../../services/cakemail.js';
 import { pushNewsletter, type NewsletterPushSummary } from '../../services/newsletter.js';
-import { InviteError, sendVolunteerInvites, type InviteResult } from '../../services/invites.js';
+import {
+  InviteError,
+  listEventInvitations,
+  refreshEventInvitations,
+  sendVolunteerInvites,
+  type InviteResult,
+} from '../../services/invites.js';
 
 async function regenerateQr(eventId: string): Promise<string | null> {
   const [cafe] = await db.select({ publicUrl: cafes.publicUrl }).from(cafes).limit(1);
@@ -116,7 +122,8 @@ export async function adminEventsRoutes(app: App): Promise<void> {
       .from(repairJobs)
       .where(eq(repairJobs.eventId, id))
       .orderBy(desc(repairJobs.createdAt));
-    return { ...rows[0], attending, jobs };
+    const invitations = await listEventInvitations(id);
+    return { ...rows[0], attending, jobs, invitations };
   });
 
   // Create one-off event
@@ -436,6 +443,21 @@ export async function adminEventsRoutes(app: App): Promise<void> {
         metadata: { message },
       });
       reply.code(502).send({ error: message, code: 'event/invites_failed' });
+    }
+  });
+
+  /** Refresh pending invitation delivery statuses from Cakemail. */
+  app.post('/api/admin/events/:id/invites/refresh', async (request, reply) => {
+    const { id } = request.params as { id: string };
+    try {
+      return await refreshEventInvitations(id);
+    } catch (err) {
+      if (err instanceof InviteError) {
+        reply.code(err.code === 'event/not_found' ? 404 : 400).send({ error: err.message, code: err.code });
+        return;
+      }
+      const message = err instanceof CakemailError ? err.message : 'Could not check the invitation statuses';
+      reply.code(502).send({ error: message, code: 'event/invites_refresh_failed' });
     }
   });
 
