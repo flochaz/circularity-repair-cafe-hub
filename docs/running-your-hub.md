@@ -148,8 +148,9 @@ already open, the email uses the same link.
 
 Recurring sessions created from a template do not send automatically, because
 one template can create many dates at once. Open a session and click
-**Invite volunteers** when you are ready. The same button sends the invitation
-again if somebody missed it.
+**Invite volunteers** when you are ready. It opens a list of active volunteers:
+tick the people you want, up to 40, and press **Send invites**. The same button
+sends the invitation again if somebody missed it.
 
 Three limits:
 

@@ -80,17 +80,23 @@ export function fillInviteTemplate(template: string, values: Record<string, stri
  * The people who should receive an invitation. Inactive accounts and accounts
  * without an email address are left out, and an address appears only once.
  */
-export async function inviteRecipients(audience: AutomationSettings['inviteAudience']): Promise<InviteRecipient[]> {
+export async function inviteRecipients(
+  audience: AutomationSettings['inviteAudience'],
+  userIds?: string[],
+): Promise<InviteRecipient[]> {
   const rows = await db
-    .select({ email: users.email, name: users.displayName, role: users.role })
+    .select({ id: users.id, email: users.email, name: users.displayName, role: users.role })
     .from(users)
     .where(eq(users.isActive, true))
     .orderBy(asc(users.displayName));
 
+  const selected = userIds ? new Set(userIds) : null;
   const seen = new Set<string>();
   const recipients: InviteRecipient[] = [];
   for (const row of rows) {
-    if (audience === 'repairers' && row.role !== 'repairer') continue;
+    // A manual choice from the event page wins over the saved audience.
+    if (selected && !selected.has(row.id)) continue;
+    if (!selected && audience === 'repairers' && row.role !== 'repairer') continue;
     const email = row.email.trim().toLowerCase();
     if (!email || seen.has(email)) continue;
     seen.add(email);
@@ -105,7 +111,10 @@ export async function inviteRecipients(audience: AutomationSettings['inviteAudie
  * `force` is used by the button on the event page: it sends even when the
  * "when a session is created" switch is off.
  */
-export async function sendVolunteerInvites(eventId: string, options: { force?: boolean } = {}): Promise<InviteResult> {
+export async function sendVolunteerInvites(
+  eventId: string,
+  options: { force?: boolean; userIds?: string[] } = {},
+): Promise<InviteResult> {
   const [cafe] = await db.select().from(cafes).limit(1);
   if (!cafe) throw new InviteError('Cafe not initialized', 'cafe/missing');
   const settings = readAutomationSettings(cafe.automations);
@@ -137,7 +146,7 @@ export async function sendVolunteerInvites(eventId: string, options: { force?: b
     throw new InviteError('Set the public URL in Cafe profile before sending invitations', 'invite/no_public_url');
   }
 
-  const recipients = await inviteRecipients(settings.inviteAudience);
+  const recipients = await inviteRecipients(settings.inviteAudience, options.userIds);
   if (recipients.length === 0) {
     return {
       skipped: false,

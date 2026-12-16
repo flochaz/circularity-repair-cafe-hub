@@ -199,6 +199,37 @@ describe('volunteer invitations', () => {
     expect(email!.body.email).toBe('ada@example.org');
   });
 
+  it('sends only to the volunteers chosen on the session page', async () => {
+    const createdUser = await call('/api/admin/users', {
+      token: admin,
+      json: { email: 'chosen-volunteer@example.org', displayName: 'Chosen Volunteer', role: 'repairer' },
+    });
+    expect(createdUser.status).toBe(200);
+    const created = await withCakemail(() => createEvent('Chosen volunteers session'));
+    const sent = cakemail();
+    const res = await withCakemail(() =>
+      call(`/api/admin/events/${created.body.id}/invites`, {
+        method: 'POST',
+        token: admin,
+        json: { userIds: [createdUser.body.user.id] },
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ recipients: 1, sent: 1, failed: 0 });
+    const emails = sent.filter((item) => item.url.includes('/v2/emails'));
+    expect(emails).toHaveLength(1);
+    expect(emails[0]!.body.email).toBe('chosen-volunteer@example.org');
+
+    const empty = await withCakemail(() =>
+      call(`/api/admin/events/${created.body.id}/invites`, {
+        method: 'POST',
+        token: admin,
+        json: { userIds: [] },
+      }),
+    );
+    expect(empty.status).toBe(400);
+  });
+
   it('sends a test to the admin and reports the Cakemail status', async () => {
     const sent = cakemail();
     const res = await withCakemail(() => call('/api/admin/settings/automations/test', { method: 'POST', token: admin, json: {} }));

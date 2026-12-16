@@ -51,6 +51,9 @@ Notable changes to the Repair Café Hub. Newest first.
   30 days, and the volunteer returns to the last repairer page. Leave it off on
   a shared tablet. Replacing or turning off the station link signs those
   sessions out.
+- **Choose who receives a volunteer invitation.** The **Invite volunteers**
+  button on a session opens a picker with active volunteers, search, select all
+  and a 40-person limit. Only the ticked people get the email.
 
 ## 1.14.0 (23 October 2026)
 

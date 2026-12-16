@@ -389,8 +389,26 @@ export async function adminEventsRoutes(app: App): Promise<void> {
   app.post('/api/admin/events/:id/invites', async (request, reply) => {
     const { id } = request.params as { id: string };
     const me = request.auth!;
+    const body = (request.body ?? {}) as { userIds?: unknown };
+    let userIds: string[] | undefined;
+    if (body.userIds !== undefined) {
+      if (!Array.isArray(body.userIds)) {
+        reply.code(400).send({ error: 'Choose the volunteers to invite', code: 'validation/failed' });
+        return;
+      }
+      const ids = [...new Set(body.userIds.filter((value): value is string => typeof value === 'string'))];
+      if (ids.length === 0) {
+        reply.code(400).send({ error: 'Choose at least one volunteer', code: 'validation/failed' });
+        return;
+      }
+      if (ids.length > 100 || ids.some((value) => !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value))) {
+        reply.code(400).send({ error: 'One of the selected volunteers is not valid', code: 'validation/failed' });
+        return;
+      }
+      userIds = ids;
+    }
     try {
-      const result = await sendVolunteerInvites(id, { force: true });
+      const result = await sendVolunteerInvites(id, { force: true, userIds });
       await audit({
         request,
         actorId: me.sub,
@@ -398,7 +416,7 @@ export async function adminEventsRoutes(app: App): Promise<void> {
         action: 'event.invites_sent',
         entityType: 'event',
         entityId: id,
-        metadata: { recipients: result.recipients, sent: result.sent, failed: result.failed },
+        metadata: { selected: userIds?.length ?? null, recipients: result.recipients, sent: result.sent, failed: result.failed },
       });
       return result;
     } catch (err) {

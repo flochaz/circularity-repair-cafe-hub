@@ -4,7 +4,7 @@
   import { api } from '$lib/api';
   import CardNumber from '$lib/components/CardNumber.svelte';
   import { goto } from '$app/navigation';
-  import { Printer, Download, RotateCw, Copy, Images, Trash2, Users, Eraser, Mail, Loader2 } from 'lucide-svelte';
+  import { Printer, Download, RotateCw, Copy, Images, Trash2, Users, Eraser, Mail, Loader2, X } from 'lucide-svelte';
   // Aliased: this page already has its own `cafe` holding the admin settings.
   import { cafe as cafeProfile } from '$lib/stores/cafe';
 
@@ -16,7 +16,24 @@
   // How many photos this session has, and how many a visitor can see. Shown
   // so the "Photos" button says whether there is anything to look at.
   let photoCounts: { total: number; published: number } | null = null;
+
+  // Choose who gets the volunteer invitation, so the 40-email send limit is
+  // never spent on people who are not needed for this session.
+  const MAX_INVITES = 40;
+  let inviteModalOpen = false;
+  let inviteSelection: string[] = [];
+  let inviteSearch = '';
   let inviteBusy = false;
+  let inviteError = '';
+  let activeInviteUsers: any[] = [];
+  let filteredInviteUsers: any[] = [];
+
+  $: activeInviteUsers = users.filter((u: any) => u.isActive && u.email);
+  $: filteredInviteUsers = activeInviteUsers.filter((u: any) => {
+    const q = inviteSearch.trim().toLowerCase();
+    if (!q) return true;
+    return `${u.displayName} ${u.email}`.toLowerCase().includes(q);
+  });
 
   async function load() {
     [detail, venues, users, cafe] = await Promise.all([
@@ -139,10 +156,37 @@
     await api(`/api/admin/events/${id}/cancel`, { method: 'POST', json: {} });
     await load();
   }
-  async function invite() {
-    if (!confirm('Email the volunteer invitation to active volunteers?')) return;
+  function openInviteModal() {
+    inviteSelection = [];
+    inviteSearch = '';
+    inviteError = '';
+    inviteModalOpen = true;
+  }
+  function closeInviteModal() {
+    if (inviteBusy) return;
+    inviteModalOpen = false;
+  }
+  function toggleInvite(userId: string) {
+    inviteError = '';
+    if (inviteSelection.includes(userId)) {
+      inviteSelection = inviteSelection.filter((value) => value !== userId);
+    } else if (inviteSelection.length >= MAX_INVITES) {
+      inviteError = `You can send at most ${MAX_INVITES} invitations at once.`;
+    } else {
+      inviteSelection = [...inviteSelection, userId];
+    }
+  }
+  function selectAllShownInvite() {
+    inviteError = '';
+    inviteSelection = filteredInviteUsers.slice(0, MAX_INVITES).map((user: any) => user.id);
+    if (filteredInviteUsers.length > MAX_INVITES) {
+      inviteError = `Only ${MAX_INVITES} invitations can be sent at once. The first ${MAX_INVITES} shown are selected.`;
+    }
+  }
+  async function sendInvites() {
+    if (inviteSelection.length === 0) return;
     inviteBusy = true;
-    error = '';
+    inviteError = '';
     try {
       const res = await api<{
         skipped: boolean;
@@ -150,16 +194,17 @@
         sent: number;
         failed: number;
         errors: Array<{ email: string; message: string }>;
-      }>(`/api/admin/events/${id}/invites`, { method: 'POST', json: {} });
+      }>(`/api/admin/events/${id}/invites`, { method: 'POST', json: { userIds: inviteSelection } });
+      inviteModalOpen = false;
       if (res.recipients === 0) {
-        alert('No active volunteers with an email address were found.');
+        alert('None of the selected volunteers are active or have an email address.');
       } else if (res.failed > 0) {
         alert(`Sent ${res.sent} of ${res.recipients} invitations. ${res.errors[0]?.message ?? 'Some emails failed.'}`);
       } else {
         alert(`Sent ${res.sent} volunteer ${res.sent === 1 ? 'invitation' : 'invitations'}.`);
       }
     } catch (err: any) {
-      error = err?.message || 'Could not send the invitations';
+      inviteError = err?.message || 'Could not send the invitations';
     } finally {
       inviteBusy = false;
     }
@@ -213,7 +258,7 @@
       </a>
       <a class="btn-secondary" href={`/admin/events/${id}/rota`}><Users size={16} /> Sign-up</a>
       {#if detail.event.status === 'scheduled' || detail.event.status === 'active'}
-        <button class="btn-secondary" on:click={invite} disabled={inviteBusy}>
+        <button class="btn-secondary" on:click={openInviteModal} disabled={inviteBusy}>
           {#if inviteBusy}<Loader2 class="animate-spin" size={16} />{:else}<Mail size={16} />{/if}
           Invite volunteers
         </button>
@@ -357,4 +402,74 @@
       </table>
     </div>
   </section>
+
+  {#if inviteModalOpen}
+    <div class="fixed inset-0 z-50 flex items-end justify-center sm:items-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Choose volunteers to invite">
+      <button type="button" class="absolute inset-0 bg-slate-900/50" aria-label="Close" on:click={closeInviteModal}></button>
+      <div class="relative w-full sm:max-w-lg max-h-[90vh] bg-white rounded-t-2xl sm:rounded-2xl shadow-xl flex flex-col">
+        <div class="flex items-start justify-between gap-3 p-4 border-b border-slate-200">
+          <div>
+            <h2 class="text-lg font-semibold">Invite volunteers</h2>
+            <p class="mt-1 text-sm text-slate-600">{detail.event.name}. Choose who should receive the sign-up email.</p>
+          </div>
+          <button type="button" class="btn-ghost btn-sm" on:click={closeInviteModal} disabled={inviteBusy} aria-label="Close">
+            <X size={18} />
+          </button>
+        </div>
+
+        <div class="p-4 space-y-3 overflow-y-auto">
+          <input class="input" type="search" placeholder="Search by name or email" bind:value={inviteSearch} />
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span class="text-slate-600">{inviteSelection.length} of {MAX_INVITES} selected</span>
+            <div class="flex gap-2">
+              <button class="btn-ghost btn-sm" type="button" on:click={selectAllShownInvite}>Select all shown</button>
+              <button class="btn-ghost btn-sm" type="button" on:click={() => (inviteSelection = [])}>Clear</button>
+            </div>
+          </div>
+
+          {#if activeInviteUsers.length === 0}
+            <p class="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
+              No active volunteers with an email address were found.
+            </p>
+          {:else if filteredInviteUsers.length === 0}
+            <p class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-500">
+              No volunteer matches "{inviteSearch}".
+            </p>
+          {:else}
+            <div class="max-h-72 overflow-y-auto rounded-lg border border-slate-200 divide-y divide-slate-100">
+              {#each filteredInviteUsers as user (user.id)}
+                {@const checked = inviteSelection.includes(user.id)}
+                <label class="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-slate-50">
+                  <input
+                    type="checkbox"
+                    class="h-4 w-4 rounded border-slate-300 text-brand-600"
+                    checked={checked}
+                    on:change={() => toggleInvite(user.id)}
+                  />
+                  <span class="min-w-0 flex-1">
+                    <span class="block truncate text-sm font-medium text-slate-900">{user.displayName}</span>
+                    <span class="block truncate text-xs text-slate-500">{user.email}</span>
+                  </span>
+                  <span class="text-xs text-slate-400">
+                    {user.role === 'repairer' ? 'Repairer' : user.role === 'admin' ? 'Admin' : 'Super admin'}
+                  </span>
+                </label>
+              {/each}
+            </div>
+          {/if}
+
+          {#if inviteError}<p class="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{inviteError}</p>{/if}
+        </div>
+
+        <div class="flex flex-wrap items-center justify-end gap-2 p-4 border-t border-slate-200">
+          <button class="btn-ghost" type="button" on:click={closeInviteModal} disabled={inviteBusy}>Cancel</button>
+          <button class="btn-primary" type="button" on:click={sendInvites} disabled={inviteBusy || inviteSelection.length === 0}>
+            {#if inviteBusy}<Loader2 class="animate-spin" size={16} />{:else}<Mail size={16} />{/if}
+            Send invites ({inviteSelection.length})
+          </button>
+        </div>
+      </div>
+    </div>
+  {/if}
 {/if}
