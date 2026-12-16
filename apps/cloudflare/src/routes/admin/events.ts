@@ -34,7 +34,7 @@ async function pushEventNewsletter(eventId: string): Promise<NewsletterPushSumma
     return await pushNewsletter(eventId);
   } catch (err) {
     const message = err instanceof CakemailError ? err.message : 'Could not reach Cakemail';
-    return { configured: true, pushed: 0, imported: 0, errors: [{ email: '', message }] };
+    return { configured: true, listId: null, pushed: 0, imported: 0, errors: [{ email: '', message }] };
   }
 }
 
@@ -362,7 +362,7 @@ export async function adminEventsRoutes(app: App): Promise<void> {
     const settings = readAutomationSettings(cafe?.automations);
     const newsletter = settings.newsletterOnEnd
       ? await pushEventNewsletter(id)
-      : { configured: true, pushed: 0, imported: 0, errors: [] };
+      : { configured: true, listId: null, pushed: 0, imported: 0, errors: [] };
     await audit({
       request,
       actorId: me.sub,
@@ -373,6 +373,7 @@ export async function adminEventsRoutes(app: App): Promise<void> {
       metadata: {
         newsletter: {
           configured: newsletter.configured,
+          listId: newsletter.listId,
           pushed: newsletter.pushed,
           imported: newsletter.imported,
           errors: newsletter.errors.length,

@@ -65,6 +65,7 @@
   let totalCount: number | null = null;
   let lastOptInAt: number | null = null;
   let configured = false;
+  let targetListId: number | null = null;
   let lastPush: LastPush | null = null;
   let busy = false;
   let pushing = false;
@@ -96,12 +97,14 @@
         totalCount: number;
         lastOptInAt: number | null;
         configured: boolean;
+        listId: number | null;
         lastPush: LastPush | null;
       }>(`/api/admin/newsletter${q}`);
       count = res.count;
       totalCount = res.totalCount;
       lastOptInAt = res.lastOptInAt;
       configured = res.configured;
+      targetListId = res.listId;
       lastPush = res.lastPush;
     } catch (err) {
       error = (err as Error)?.message || 'Could not load the count';
@@ -315,6 +318,9 @@
           automatically for that session's visitors. Someone who unsubscribed in Yapla is never
           added back.
         </p>
+        {#if targetListId}
+          <p class="mt-1 text-xs font-medium text-slate-500">Sending to Cakemail list {targetListId}.</p>
+        {/if}
       </div>
       <button class="btn-primary" type="button" disabled={!configured || pushing || totalCount === 0} on:click={push}>
         {#if pushing}<Loader2 class="animate-spin" size={16} />{:else}<Send size={16} />{/if}

@@ -26,7 +26,7 @@ async function withCakemail<T>(run: () => Promise<T>): Promise<T> {
     account: bindings.CAKEMAIL_ACCOUNT_ID,
   };
   bindings.CAKEMAIL_TOKEN = 'test-token';
-  bindings.CAKEMAIL_LIST_ID = '9524050';
+  bindings.CAKEMAIL_LIST_ID = '9521056';
   bindings.CAKEMAIL_ACCOUNT_ID = '42';
   try {
     return await run();
@@ -129,7 +129,7 @@ describe('automation settings', () => {
     expect(res.body.settings.newsletterOnEnd).toBe(true);
     expect(res.body.settings.inviteAudience).toBe('all_active');
     expect(res.body.status.cakemailToken).toBe(true);
-    expect(res.body.status.newsletterListId).toBe(9524050);
+    expect(res.body.status.newsletterListId).toBe(9521056);
     expect(res.body.status.activeVolunteers).toBeGreaterThan(0);
   });
 
@@ -281,14 +281,14 @@ describe('saved Cakemail connection', () => {
       call('/api/admin/settings/automations/cakemail', {
         method: 'PATCH',
         token: admin,
-        json: { token: 'saved-token-123', listId: 9524050, accountId: 7 },
+        json: { token: 'saved-token-123', listId: 9521056, accountId: 7 },
       }),
     );
     expect(res.status).toBe(200);
     expect(res.body.status).toMatchObject({
       cakemailToken: true,
       tokenSource: 'settings',
-      newsletterListId: 9524050,
+      newsletterListId: 9521056,
       accountId: 7,
     });
     expect(JSON.stringify(res.body)).not.toContain('saved-token-123');
@@ -306,6 +306,15 @@ describe('saved Cakemail connection', () => {
     const request = sent.find((item) => item.url.includes('/brands/default/senders'));
     expect(request?.auth).toBe('Bearer saved-token-123');
     expect(request?.url).toContain('account_id=7');
+  });
+
+  it('pushes newsletter contacts to the saved list id', async () => {
+    const sent = cakemail();
+    const res = await withoutCakemail(() => call('/api/admin/newsletter/sync', { method: 'POST', token: admin, json: {} }));
+    expect(res.status).toBe(200);
+    expect(res.body.listId).toBe(9521056);
+    const request = sent.find((item) => item.url.includes('/import-contacts'));
+    expect(request?.url).toContain('/lists/9521056/import-contacts');
   });
 
   it('can remove the saved token again', async () => {

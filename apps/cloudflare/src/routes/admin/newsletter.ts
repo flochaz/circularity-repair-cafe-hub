@@ -42,13 +42,16 @@ export async function adminNewsletterRoutes(app: App): Promise<void> {
     // The push always sends everyone, so the button needs the unfiltered count.
     const totalCount = sinceMs !== null ? (await optedInContacts(null)).length : rows.length;
     const last = rows.reduce((latest, row) => Math.max(latest, row.at ?? 0), 0);
+    const config = await cakemailConfig();
     return {
       count: rows.length,
       totalCount,
       since: sinceMs !== null ? query.since : null,
       lastOptInAt: last > 0 ? last : null,
       /** True when the cafe has set a Cakemail token and list. */
-      configured: await cakemailConfigured(),
+      configured: Boolean(config),
+      /** The list the hub will send to. Shown on the page to avoid a mix-up. */
+      listId: config?.listId ?? null,
       lastPush: await lastNewsletterPush(),
     };
   });
@@ -244,6 +247,7 @@ export async function adminNewsletterRoutes(app: App): Promise<void> {
         action: 'newsletter.pushed',
         entityType: 'newsletter',
         metadata: {
+          listId: result.listId,
           pushed: result.pushed,
           imported: result.imported,
           errors: result.errors.length,

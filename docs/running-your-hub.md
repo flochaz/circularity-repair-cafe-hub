@@ -39,7 +39,7 @@ again.
 | `SECRET_KEY` | Signs sign-in tokens. You do not need it: the hub makes its own key the first time it runs. Changing it signs everyone out. | made for you |
 | `DEMO_MODE` | Only for a public try-it-out site. See [docs/demo.md](./demo.md). Never set it on a real cafe. | `false` |
 | `CAKEMAIL_TOKEN` | Optional fallback for a Cakemail personal access token. Normally you paste it in **Settings > Automations**. See [Automations](#automations). | use the saved setting, or the CSV export only |
-| `CAKEMAIL_LIST_ID` | Optional fallback for the number in the Yapla Newsletters address, for example `9524050` from `#/contacts?listId=9524050`. Normally set in **Settings > Automations**. | use the saved setting, or the CSV export only |
+| `CAKEMAIL_LIST_ID` | Optional fallback for the number in the Yapla Newsletters address, for example `1234567` from `#/contacts?listId=1234567`. Normally set in **Settings > Automations**. | use the saved setting, or the CSV export only |
 | `CAKEMAIL_ACCOUNT_ID` | Optional fallback when one Cakemail login can see more than one account. Normally set in **Settings > Automations**. | the default account |
 
 ## Automations
@@ -65,9 +65,13 @@ need the Yapla Plus plan for this.
    - `senders:read` so the hub can list your senders.
 4. Copy the token. Yapla shows it only once.
 5. In the hub, open **Settings > Automations**.
-6. Paste the token into **Cakemail token**. Add the **Newsletter list id**,
-   for example `9524050`, and the account id only if your login can see more
-   than one Cakemail account. Click **Save connection**.
+6. Paste the token into **Cakemail token**. Add the **Newsletter list id**
+   shown for your `Newsletter` list, and the account id only if your login can
+   see more than one Cakemail account. Click **Save connection**.
+
+Check the list name in Yapla Newsletters before you save the id. A list such as
+`Yapla-FR` is synced from Yapla Contacts and is usually not the one the hub
+should add new subscribers to; send to your `Newsletter` list instead.
 
 The token is stored encrypted in the hub and is never shown again. It is not
 included in a backup, so paste it again after moving a hub to a new database.
@@ -76,8 +80,8 @@ the encryption key is not kept in the database. A saved token wins over the
 Worker variables. You can
 still set `CAKEMAIL_TOKEN`, `CAKEMAIL_LIST_ID` and `CAKEMAIL_ACCOUNT_ID` in
 Cloudflare if you prefer, for example when one operator manages several hubs.
-If you already made a token for the newsletter, either edit it to add
-`emailapi:send` and `senders:read`, or make a new token and replace it here.
+If you already made a token for the newsletter, either edit it to add the
+scopes listed above, or make a new token and replace it here.
 
 If **Personal Access Tokens** is not in the menu, or the API refuses the
 token, ask `support@yapla.com` to enable API access for the newsletter

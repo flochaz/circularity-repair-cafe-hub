@@ -1539,7 +1539,7 @@
             </div>
             <div>
               <label class="label" for="cakemail-list">Newsletter list id</label>
-              <input id="cakemail-list" class="input" type="number" min="1" placeholder="9524050" bind:value={cakemailListId} />
+              <input id="cakemail-list" class="input" type="number" min="1" placeholder="1234567" bind:value={cakemailListId} />
             </div>
             <div>
               <label class="label" for="cakemail-account">Account id <span class="font-normal text-slate-500">(optional)</span></label>

@@ -11,7 +11,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { db, execute } from '../db/index.js';
 import { hubMeta } from '../db/schema.js';
-import { cakemailConfigured, pushNewsletterContacts, type CakemailImportError } from './cakemail.js';
+import { cakemailConfig, pushNewsletterContacts, type CakemailImportError } from './cakemail.js';
 
 const LAST_PUSH_KEY = 'newsletter_last_push';
 
@@ -37,6 +37,8 @@ export interface LastNewsletterPush {
 export interface NewsletterPushSummary {
   /** False when the cafe has not set the Cakemail token and list. */
   configured: boolean;
+  /** The Cakemail list the addresses were sent to, or null when unset. */
+  listId: number | null;
   pushed: number;
   imported: number;
   errors: CakemailImportError[];
@@ -94,10 +96,11 @@ async function recordNewsletterPush(entry: LastNewsletterPush): Promise<void> {
  * the list where it is, and never resubscribes somebody who opted out.
  */
 export async function pushNewsletter(eventId: string | null = null): Promise<NewsletterPushSummary> {
-  if (!(await cakemailConfigured())) return { configured: false, pushed: 0, imported: 0, errors: [] };
+  const config = await cakemailConfig();
+  if (!config) return { configured: false, listId: null, pushed: 0, imported: 0, errors: [] };
 
   const contacts = await optedInContacts(null, eventId);
-  if (contacts.length === 0) return { configured: true, pushed: 0, imported: 0, errors: [] };
+  if (contacts.length === 0) return { configured: true, listId: config.listId, pushed: 0, imported: 0, errors: [] };
 
   const result = await pushNewsletterContacts(contacts.map((contact) => contact.email));
   try {
@@ -111,5 +114,5 @@ export async function pushNewsletter(eventId: string | null = null): Promise<New
   } catch {
     // The addresses reached Yapla. Remembering that is useful, not essential.
   }
-  return { configured: true, ...result };
+  return { configured: true, ...result, listId: config.listId };
 }

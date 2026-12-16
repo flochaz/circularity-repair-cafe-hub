@@ -19,7 +19,7 @@ async function withCakemail<T>(run: () => Promise<T>): Promise<T> {
     account: bindings.CAKEMAIL_ACCOUNT_ID,
   };
   bindings.CAKEMAIL_TOKEN = 'test-token';
-  bindings.CAKEMAIL_LIST_ID = '9524050';
+  bindings.CAKEMAIL_LIST_ID = '9521056';
   bindings.CAKEMAIL_ACCOUNT_ID = '42';
   try {
     return await run();
@@ -63,7 +63,7 @@ function cakemail() {
     }
     sent.push({ url: url.toString(), method, body, auth: headers.get('Authorization') });
 
-    if (url.pathname === '/reports/lists/9524050') {
+    if (url.pathname === '/reports/lists/9521056') {
       return Response.json({
         data: {
           active_contacts: 520,
@@ -86,7 +86,7 @@ function cakemail() {
         data: { sent_emails: 500, unique_opens: 200, unique_clicks: 20, unsubscribes: 3, open_rate: 40 },
       });
     }
-    if (url.pathname === '/lists/9524050/contacts') {
+    if (url.pathname === '/lists/9521056/contacts') {
       return Response.json({
         pagination: { page: 1, per_page: 100, count: 120 },
         data: [
@@ -95,7 +95,7 @@ function cakemail() {
         ],
       });
     }
-    if (url.pathname === '/lists/9524050/import-contacts') {
+    if (url.pathname === '/lists/9521056/import-contacts') {
       return Response.json({ id: [1], imported: true }, { status: 201 });
     }
     return Response.json({ ok: true });
@@ -113,7 +113,7 @@ describe('newsletter list health', () => {
     expect(res.body.list.activeContacts).toBe(520);
     expect(res.body.campaigns[0]).toMatchObject({ id: 77, name: 'Autumn news' });
     expect(res.body).toMatchObject({ planLimit: 500, reserve: 30, target: 470, room: 0, needToRemove: 50 });
-    expect(sent.some((item) => item.url.includes('/reports/lists/9524050'))).toBe(true);
+    expect(sent.some((item) => item.url.includes('/reports/lists/9521056'))).toBe(true);
     expect(sent.some((item) => item.url.includes('/campaigns'))).toBe(true);
   });
 
@@ -127,7 +127,7 @@ describe('newsletter list health', () => {
     expect(res.body.sample[0].email).toBe('old@example.org');
     expect(res.body.stats.openRate).toBe(40);
 
-    const request = sent.find((item) => item.url.includes('/lists/9524050/contacts'));
+    const request = sent.find((item) => item.url.includes('/lists/9521056/contacts'));
     const url = new URL(request!.url);
     expect(JSON.parse(url.searchParams.get('json')!)).toEqual({
       and: [{ sent: { campaign: '77' } }, { notopen: { campaign: '77' } }],
@@ -141,7 +141,7 @@ describe('newsletter list health', () => {
       call('/api/admin/newsletter/health/preview?campaignId=77&mode=notengaged&months=6', { token: admin }),
     );
     expect(res.status).toBe(200);
-    const request = sent.find((item) => item.url.includes('/lists/9524050/contacts'));
+    const request = sent.find((item) => item.url.includes('/lists/9521056/contacts'));
     const url = new URL(request!.url);
     expect(JSON.parse(url.searchParams.get('json')!)).toEqual({
       and: [

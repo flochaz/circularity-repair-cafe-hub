@@ -45,7 +45,7 @@ export interface Bindings {
    * this token is the direct route. Keep it secret. Optional.
    */
   CAKEMAIL_TOKEN?: string;
-  /** The numeric Cakemail list id, for example 9524050. Optional. */
+  /** The numeric Cakemail list id, for example 1234567. Optional. */
   CAKEMAIL_LIST_ID?: string;
   /** The Cakemail account id, when one login can see more than one. Optional. */
   CAKEMAIL_ACCOUNT_ID?: string;

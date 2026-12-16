@@ -56,7 +56,7 @@ async function withCakemail<T>(run: () => Promise<T>): Promise<T> {
     account: bindings.CAKEMAIL_ACCOUNT_ID,
   };
   bindings.CAKEMAIL_TOKEN = 'test-token';
-  bindings.CAKEMAIL_LIST_ID = '9524050';
+  bindings.CAKEMAIL_LIST_ID = '9521056';
   bindings.CAKEMAIL_ACCOUNT_ID = '42';
   try {
     return await run();
@@ -138,7 +138,7 @@ describe('newsletter opt-in', () => {
     expect(JSON.stringify(res.body)).not.toContain('test-token');
 
     expect(fake.sent).toHaveLength(1);
-    expect(fake.sent[0]!.url).toBe('https://api.cakemail.dev/lists/9524050/import-contacts?account_id=42');
+    expect(fake.sent[0]!.url).toBe('https://api.cakemail.dev/lists/9521056/import-contacts?account_id=42');
     expect(fake.sent[0]!.auth).toBe('Bearer test-token');
     expect(fake.sent[0]!.body).toMatchObject({
       contacts: [{ email: 'visitor@example.org' }],
